@@ -1,0 +1,24 @@
+// Theme: app/styles/abstracts/_size.scss. Override any of them:
+//   @use '@lateraltranslucence/cera/styles/abstracts' with ($padding: 4rem);
+@use 'color' as *;
+@use 'function';
+
+// Radii
+$border_radius: 2.25rem !default;
+$max_radius: 100em !default;
+
+// Padding
+$padding: 5rem !default;
+
+// Margins
+$block_margin: 2.25rem !default;
+
+// Opacity
+$hover_opacity: 0.5 !default;
+
+// Block shadow
+$block_shadow: 0 0.1875rem 0.75rem function.setColor($black, 0.2) !default;
+$block_shadow_hover: 0 0.1875rem 0.75rem function.setColor($black, 0.5) !default;
+
+// Global Header height
+$heading_height: 13.125rem !default;

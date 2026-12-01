@@ -11,9 +11,10 @@
 //   - Readers are limited by the admin's screens, not row-level security: any
 //     signed-in staff member can read every page's working copy through the
 //     API, as with other content.
-import { defineContentType, field } from '@lateraltranslucence/cera';
+import { defineContentType } from '../content-type.ts';
+import { field } from '../fields.ts';
 
-/** Admin icons offered for the sidebar (src/admin/icons.tsx). */
+/** Admin icons offered for the sidebar (the admin's own icons). */
 export const ADMIN_PAGE_ICONS = {
   article: 'Document',
   pages: 'Page',
@@ -49,7 +50,7 @@ export const adminPage = defineContentType({
       body: field.html({ label: 'Content' }),
     },
   },
-  // Managed by admins under Site; everyone reads them under Team (app/admin/team).
+  // Managed by admins under Site; everyone reads them under Team (createCera's Team screen).
   editor: {
     section: 'Site',
     icon: 'settings',

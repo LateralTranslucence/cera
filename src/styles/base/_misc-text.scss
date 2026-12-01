@@ -1,0 +1,33 @@
+// Theme: app/styles/base/_misc-text.scss. Cera's markup calls the
+// screen-reader utility .visually-hidden (panels) and .cera-visually-hidden
+// (forms and search); the theme's .screenReader is kept too.
+@use '../abstracts' as *;
+
+.text-align-left {
+    text-align: left;
+}
+.text-align-right {
+    text-align: right;
+}
+.text-align-center {
+    text-align: center;
+}
+
+// Hides content visually while keeping it in the accessibility tree. Never
+// display: none or visibility: hidden, which would take it out of the tree.
+.screenReader, .visually-hidden, .cera-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+// One that can take focus has to become perceivable when it does.
+.screenReader:focus-visible, .visually-hidden:focus-visible, .cera-visually-hidden:focus-visible {
+    @include screenReaderReset();
+}

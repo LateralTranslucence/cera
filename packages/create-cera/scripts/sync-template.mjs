@@ -13,7 +13,11 @@ const repo = join(here, '..', '..');
 const example = join(repo, 'examples', 'next-site');
 const template = join(here, 'template');
 
-const LEFT_OUT = new Set(['README.md', 'package.json', 'next.config.ts', 'scripts/import-developers-only.ts']);
+// The example is the Developers Only site; a new site starts with Cera's own page types instead of its extensions of them.
+const LEFT_OUT = new Set(['README.md', 'package.json', 'next.config.ts', 'scripts/import-developers-only.ts', 'cera/content-types/landing-page.ts', 'components/LandingPageView.tsx']);
+/** Files a new site gets instead of the example's (packages/create-cera/overrides). */
+const overrides = join(here, 'overrides');
+const OVERRIDDEN = ['cera/index.ts', 'cera/server.tsx'];
 
 rmSync(template, { recursive: true, force: true });
 
@@ -22,7 +26,7 @@ const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclud
 for (const file of files) {
   if (LEFT_OUT.has(file)) continue;
   mkdirSync(dirname(join(template, file)), { recursive: true });
-  copyFileSync(join(example, file), join(template, file));
+  copyFileSync(join(OVERRIDDEN.includes(file) ? overrides : example, file), join(template, file));
 }
 
 // Supabase: the stack's settings and Cera's migrations.
@@ -88,9 +92,9 @@ Sign in to the admin with \`CERA_ADMIN_EMAIL\` / \`CERA_ADMIN_PASSWORD\` from \`
 
 ## Where things are
 
-- \`cera/\`: the content types (landing pages, simple pages, admin pages), the background palette, and \`cera/server.tsx\`: \`createCera\`, with each type's view and the site's own screens and sidebar entries.
+- \`cera/\`: the content types (\`cera/index.ts\`: Cera's landing pages, simple pages and admin pages, forms, icons and menus, with your own from \`cera/content-types/\`), the background palette, and \`cera/server.tsx\`: \`createCera\`, with your types' views and admin screens of your own.
 - \`app/(site)\`: the public site, its layout and styles. Its pages (\`cera.SitePage\`), \`app/admin\` and \`app/api/cera\` are one file each that hand pages, every admin screen and Cera's handlers (forms, search, preview, cleanup) to the package, so updating Cera updates them.
-- \`components/\`: each type's view.
+- \`components/\`: your types' views. Cera's page types bring their own (\`@lateraltranslucence/cera/pages/views\`), and \`extendContentType\` adds fields to one.
 - \`supabase/migrations\`: Cera's database. Newer Cera versions ship new migrations; copy them in and run \`npx supabase migration up\`.
 
 ## Updating Cera

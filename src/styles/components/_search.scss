@@ -1,0 +1,68 @@
+// Theme: components/search.scss, with Cera's markup (SearchClient): form.search
+// → .cera-search__form, its filters (.cera-search__filter, the text one with
+// its button, the A–Z letters), the results statement and sort, and paging.
+// Cera's A–Z letters wrap rather than becoming a dropdown.
+@use '../abstracts' as *;
+
+.cera-search__form {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    @include max-480 {
+        flex-direction: column;
+    }
+}
+.cera-search__filter {
+    flex-grow: 1;
+    position: relative;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    @include max-900 {
+        width: 100%;
+        max-width: 100%;
+    }
+    // The letters always take a row to themselves.
+    &--letters {
+        width: 100%;
+        max-width: 100%;
+    }
+}
+.cera-search__text {
+    display: flex;
+    input {
+        width: 100%;
+        min-width: 0;
+    }
+}
+.cera-search__letters {
+    display: flex;
+    flex-wrap: wrap;
+    button {
+        flex-grow: 0;
+        cursor: pointer;
+    }
+}
+.cera-search__summary {
+    display: flex;
+    flex-direction: row;
+    > .cera-search__statement {
+        flex-grow: 3;
+    }
+    > .cera-search__sort {
+        flex-grow: 0;
+        position: relative;
+    }
+    @include max-400 {
+        flex-direction: column;
+        > .cera-search__statement, > .cera-search__sort {
+            flex-grow: 1;
+        }
+    }
+}
+.cera-search__paging button {
+    &:not([disabled]):hover {
+        cursor: pointer;
+    }
+}

@@ -1,0 +1,37 @@
+// Theme: components/accordion.scss, with Cera's markup (AccordionClient). The
+// chevron is drawn with borders, not the theme's icon-font glyph.
+@use '../abstracts' as *;
+
+.accordion {
+    list-style: none;
+}
+.accordion__trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    // Strips UA button chrome so the trigger reads as a heading row.
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    &:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 2px;
+    }
+    // Flips the chevron to mirror aria-expanded.
+    &[aria-expanded="true"] .accordion__icon::before {
+        transform: rotate(-135deg);
+    }
+}
+.accordion__icon {
+    flex-shrink: 0;
+    &::before {
+        @include chevron();
+    }
+}
+.accordion__panel[hidden] {
+    display: none;
+}

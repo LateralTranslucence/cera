@@ -138,6 +138,8 @@ export interface ContentTypeConfig<Name extends string, Boxes extends BoxMap, Pa
     /** Note under the slug field. */
     slugNote?: string;
   };
+  /** The type this one was built on (extendContentType sets it). */
+  basedOn?: AnyContentType;
   hooks?: {
     /** Theme: onsave_callback (could modify $_POST). */
     beforeSave?: (page: PageDocument<Name, Boxes, Panels>) => PageDocument<Name, Boxes, Panels> | Promise<PageDocument<Name, Boxes, Panels>>;
@@ -212,6 +214,55 @@ export function defineContentType<
   }) as unknown as z.ZodType<PageDocument<Name, Boxes, Panels>>;
 
   return { ...config, panels, pageSchema };
+}
+
+/** A type's boxes with more fields: new boxes are added, fields of the same name in a box replace the base's. */
+export type ExtendBoxes<Base extends BoxMap, Extra extends BoxMap> = {
+  [BoxName in keyof Base | keyof Extra]: BoxName extends keyof Extra
+    ? BoxName extends keyof Base
+      ? Omit<Base[BoxName], keyof Extra[BoxName]> & Extra[BoxName]
+      : Extra[BoxName]
+    : BoxName extends keyof Base
+      ? Base[BoxName]
+      : never;
+};
+
+/**
+ * A content type built on another, e.g. Cera's landing page with fields of
+ * the site's own:
+ *
+ *   export const landingPage = extendContentType(cera.landingPage, {
+ *     boxes: { admin: { css: field.text() } },
+ *     jsonLd: (page) => ({ '@type': 'WebPage', headline: page.title }),
+ *   });
+ *
+ * `boxes` are merged box by box (new fields are added; a field with the same
+ * name replaces the base's). Every other setting given replaces the base's;
+ * the rest are kept, and the base's functions get the extended page. The
+ * name stays the same, so its pages, addresses and history carry over: add
+ * fields freely, but a field taken away is dropped from a page the next time
+ * it's saved.
+ */
+export function extendContentType<
+  const Name extends string,
+  const Boxes extends BoxMap,
+  const Panels extends readonly AnyPanel[],
+  const ExtraBoxes extends BoxMap = {},
+  const NewPanels extends readonly AnyPanel[] = Panels,
+>(
+  base: ContentType<Name, Boxes, Panels>,
+  overrides: Omit<Partial<ContentTypeConfig<Name, ExtendBoxes<Boxes, ExtraBoxes>, NewPanels>>, 'name' | 'boxes' | 'panels'> & { boxes?: ExtraBoxes; panels?: NewPanels },
+): ContentType<Name, ExtendBoxes<Boxes, ExtraBoxes>, NewPanels> {
+  const { pageSchema: _pageSchema, ...config } = base;
+  const boxes: BoxMap = { ...config.boxes };
+  for (const [boxName, fields] of Object.entries(overrides.boxes ?? {})) boxes[boxName] = { ...(boxes[boxName] ?? {}), ...fields };
+  const extended = defineContentType({ ...config, ...overrides, name: base.name, boxes, basedOn: base.basedOn ?? base } as never) as unknown as ContentType<Name, ExtendBoxes<Boxes, ExtraBoxes>, NewPanels>;
+  return extended;
+}
+
+/** The type a content type was built on with extendContentType (the first, when built on one that was itself extended), or itself. */
+export function rootTypeOf(contentType: AnyContentType): AnyContentType {
+  return contentType.basedOn ?? contentType;
 }
 
 /**

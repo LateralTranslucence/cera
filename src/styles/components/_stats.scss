@@ -1,0 +1,11 @@
+// Theme: components/stats.scss. The counted value and its before and after
+// text read as one line (Cera: .stats__figure's spans).
+.panel--stats .stats > .stats__item {
+    list-style: none;
+    .stats__number, .stats__before, .stats__after {
+        display: inline;
+    }
+}
+.stats {
+    list-style: none;
+}

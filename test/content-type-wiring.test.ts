@@ -6,9 +6,9 @@ import { adminNounOf, adminNounPluralOf, adminPathOf, adminTitleOf, defineConten
 import { formType } from '../src/forms/index.ts';
 import { iconType } from '../src/icons/index.ts';
 import { createAdminScreens, createPreviewHandler, defineViews, jsonLdString } from '../src/next/index.ts';
-import { adminPage } from '../examples/next-site/cera/content-types/admin-page.ts';
+import { adminPage } from '../src/pages/admin-page.ts';
 import { landingPage } from '../examples/next-site/cera/content-types/landing-page.ts';
-import { simplePage } from '../examples/next-site/cera/content-types/simple-page.ts';
+import { simplePage } from '../src/pages/simple-page.ts';
 
 const caseStudy = defineContentType({ name: 'case_study', label: 'Case Study', route: '/case-studies/[slug]', boxes: {} });
 const note = defineContentType({ name: 'note', label: 'Note', boxes: {} });

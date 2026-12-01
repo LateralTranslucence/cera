@@ -1,0 +1,9 @@
+// Theme: app/styles/base/_reset.scss (unchanged).
+// Reset only: box model and the user agent's default margins/padding.
+// Anything past that - type scale, vertical rhythm, colour - is a theming
+// decision and belongs in the site's own styles.
+*, *::before, *::after {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}

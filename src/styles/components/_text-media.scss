@@ -1,0 +1,68 @@
+// Theme: components/text-media.scss and image.scss. Cera's TextMedia puts
+// the media (figure.text-media__media) and the text (.text-media__text:
+// heading, copy, CTAs) in div.text-media; the section's .media-left or
+// .media-right says which side the media takes ("alternate" is resolved per
+// panel). One column, media first, on narrow screens.
+@use '../abstracts' as *;
+
+.text-media {
+    display: grid;
+    grid-template-columns: 47.5% 47.5%;
+    grid-template-areas: "media text";
+    column-gap: 5%;
+    justify-content: stretch;
+    > .text-media__media {
+        grid-area: media;
+    }
+    > .text-media__text {
+        grid-area: text;
+        > .ctas {
+            @include max-1024 {
+                flex-direction: column;
+            }
+        }
+    }
+    // Without media, the text takes the row.
+    &:not(:has(> .text-media__media)) {
+        grid-template-columns: 100%;
+        grid-template-areas: "text";
+    }
+    @include max-768 {
+        grid-template-columns: 100%;
+        grid-template-areas:
+            "media"
+            "text";
+    }
+}
+.media-right .text-media {
+    grid-template-areas: "text media";
+    @include max-768 {
+        grid-template-areas:
+            "media"
+            "text";
+    }
+}
+
+// Images (theme: image.scss): square by default, cinema wider; the image
+// covers its box.
+.text-media__media {
+    width: 100%;
+    aspect-ratio: 1;
+    position: relative;
+    overflow: hidden;
+    &.size-cinema {
+        aspect-ratio: 1.486;
+    }
+    // Cera's own: the theme's vertical_600 crop (600×750).
+    &.size-vertical {
+        aspect-ratio: 0.8;
+    }
+    img, video {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    &.size-cinema img {
+        object-position: center top;
+    }
+}

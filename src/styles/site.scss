@@ -1,0 +1,35 @@
+// @lateraltranslucence/cera/site.css: the structural styles for what Cera
+// renders on a site (panels, the hero, menus, forms…), from the Developers
+// Only theme's base layer (app/styles: abstracts, base, components) and
+// nothing from its extensions. Colour, type, spacing and the look are the
+// site's own, in its own stylesheet after this one.
+//
+// A site using Sass can take the parts instead, and the abstracts
+// (breakpoints, select_list, setColor…) for its own styles:
+//   @use '@lateraltranslucence/cera/styles/site';
+//   @use '@lateraltranslucence/cera/styles/abstracts' as *;
+@use 'base/reset';
+@use 'base/base';
+@use 'base/misc-text';
+@use 'base/layout';
+
+@use 'components/panels';
+@use 'components/hero';
+@use 'components/breadcrumbs';
+@use 'components/buttons';
+@use 'components/cta';
+@use 'components/text';
+@use 'components/text-media';
+@use 'components/blocks';
+@use 'components/posts';
+@use 'components/stats';
+@use 'components/featured';
+@use 'components/quotes';
+@use 'components/accordion';
+@use 'components/tabs';
+@use 'components/gallery';
+@use 'components/decision-tree';
+@use 'components/search';
+@use 'components/forms';
+@use 'components/error-boundary';
+@use 'components/cera';

@@ -1,0 +1,67 @@
+// Theme: components/posts.scss and slider.scss. section.panel-type-posts →
+// .panel--posts; the theme's slider (div.panelSliderWrapper and its arrow
+// buttons) → .posts-slider and .posts-slider__nav (PostsSlider).
+@use '../abstracts' as *;
+
+// With CTAs, the heading and the links share a row, stacking on narrow screens.
+.panel--posts .panel__inner:has(> .panel__header + .ctas) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: baseline;
+    > :not(.panel__header, .ctas) {
+        grid-column: 1 / -1;
+    }
+    @include max-640 {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+    }
+}
+
+// Cera's own: post cards on the Blocks grid; the slider scrolls sideways.
+.posts {
+    display: grid;
+    grid-template-columns: repeat(var(--per-row, 3), minmax(0, 1fr));
+    list-style: none;
+    @include max-768 {
+        &:not(.posts--slider) {
+            grid-template-columns: 100%;
+        }
+    }
+}
+.post-card {
+    position: relative;
+    overflow: hidden;
+}
+// The title link covers the whole card.
+.post-card__link::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+}
+.posts--slider {
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-auto-columns: calc(100% / var(--per-row, 3));
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    > li {
+        scroll-snap-align: start;
+    }
+    @include max-768 {
+        grid-auto-columns: 85%;
+    }
+}
+.posts-slider {
+    position: relative;
+}
+.posts-slider__nav {
+    display: flex;
+    justify-content: flex-end;
+    button {
+        cursor: pointer;
+        &:disabled {
+            cursor: default;
+        }
+    }
+}

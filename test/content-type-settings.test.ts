@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { breadcrumbsFor, canEditContentType, defineContentType, field, readPage, type StoredPage } from '../src/index.ts';
 import { getPageForEditing, getPrivateBoxes, getPublishedPage, restoreRevision, savePage } from '../src/supabase/index.ts';
 import { landingPage } from '../examples/next-site/cera/content-types/landing-page.ts';
-import { simplePage } from '../examples/next-site/cera/content-types/simple-page.ts';
-import { adminPage } from '../examples/next-site/cera/content-types/admin-page.ts';
+import { simplePage } from '../src/pages/simple-page.ts';
+import { adminPage } from '../src/pages/admin-page.ts';
 import { addUser, createTestDb, fakeSupabase } from './support/db.ts';
 
 test('editRoles limits who may edit a type; admins and editors by default, viewers never', () => {

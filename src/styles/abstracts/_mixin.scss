@@ -1,0 +1,75 @@
+// Theme: app/styles/abstracts/_mixin.scss, without iconPseudoElement (a Font
+// Awesome glyph; see _font.scss). Cera's own: chevron, drawn with borders,
+// where the theme used an icon-font chevron.
+@use 'breakpoint';
+
+// Undoes .screenReader (see base/_misc-text.scss), returning visually-hidden
+// content to normal flow.
+@mixin screenReaderReset() {
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+}
+
+@mixin underline($color) {
+    text-decoration: none;
+    position: relative;
+    &::after {
+        content: '';
+        width: 0;
+        height: 0;
+        display: block;
+        border-bottom: 1px $color solid;
+        transition: all 0.3s ease;
+    }
+    &:hover {
+        &::after {
+            width: 100%;
+        }
+    }
+}
+
+// Dropdown list panel: hidden until the toggle adds .open, anchored under the
+// toggle, and scrollable once it outgrows the viewport.
+@mixin select_list() {
+    display: none;
+    &.open {
+        display: flex;
+    }
+    flex-direction: column;
+    justify-content: flex-start;
+    width: 100%;
+    max-height: 50vh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    position: absolute;
+    top: 100%;
+    z-index: 99999;
+    > li {
+        width: 100%;
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        > a, > span, > button {
+            display: block;
+            &[aria-selected="true"] {
+                cursor: default;
+            }
+        }
+    }
+}
+
+// Cera's own: a chevron in the text colour, pointing down; rotate it for
+// other directions. Stands in for the theme's icon-font glyphs.
+@mixin chevron($size: 0.5em) {
+    content: '';
+    display: inline-block;
+    width: $size;
+    height: $size;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg);
+}

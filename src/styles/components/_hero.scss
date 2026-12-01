@@ -1,0 +1,16 @@
+// Theme: components/hero.scss. header#hero → .hero (Cera's Hero, cera/pages/views).
+.hero {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    position: relative;
+    // Clips decorative overflow the site's styles may add.
+    overflow: hidden;
+    // The Background field's colour and image are set inline.
+    background-size: cover;
+    background-position: 50% 50%;
+    background-repeat: no-repeat;
+    .hero__inner {
+        position: relative;
+    }
+}

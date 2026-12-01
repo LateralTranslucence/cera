@@ -1,0 +1,29 @@
+// Theme: components/text.scss. section.panel-type-text → .panel--text: the
+// heading beside the copy, the CTAs under the copy; one column on narrow screens.
+@use '../abstracts' as *;
+
+.panel--text .panel__inner {
+    display: grid;
+    grid-template-columns: 47.5% 45.7%;
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+        "header copy"
+        "header cta";
+    column-gap: 5%;
+    > .panel__header {
+        grid-area: header;
+    }
+    > .panel__copy {
+        grid-area: copy;
+    }
+    > .ctas {
+        grid-area: cta;
+        @include max-1024 {
+            flex-direction: column;
+        }
+    }
+    @include max-768 {
+        display: flex;
+        flex-direction: column;
+    }
+}

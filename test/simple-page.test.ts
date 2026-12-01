@@ -8,7 +8,7 @@ import { iconType } from '../src/icons/index.ts';
 import { findDraftPage, findPublishedPage, savePage } from '../src/supabase/index.ts';
 import { pageMetadata } from '../src/next/index.ts';
 import { landingPage } from '../examples/next-site/cera/content-types/landing-page.ts';
-import { simplePage } from '../examples/next-site/cera/content-types/simple-page.ts';
+import { simplePage } from '../src/pages/simple-page.ts';
 import type { AnyContentType } from '../src/content-type.ts';
 import { addUser, createTestDb, fakeSupabase, queryAs } from './support/db.ts';
 

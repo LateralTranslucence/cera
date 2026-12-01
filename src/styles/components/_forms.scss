@@ -1,0 +1,75 @@
+// Theme: components/forms.scss, with Cera's markup (FormClient).
+input:disabled, button:disabled {
+    cursor: default;
+}
+
+// Honeypot wrapper. Moved out of view rather than display: none: some bots
+// skip fields they can tell are hidden, and the point is that they fill this
+// one in. aria-hidden and tabindex="-1" keep it away from everyone else.
+.cera-form__hp {
+    position: absolute;
+    left: -9999px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+}
+
+// Notice shown above the form (rate limiting, etc.).
+.cera-form__notice {
+    margin-bottom: 1rem;
+}
+
+// A group of choices' fieldset only groups and names them for assistive tech;
+// drop the UA border, padding and min-width. (Sections keep their border.)
+.cera-form__choices {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    > legend {
+        padding: 0;
+    }
+}
+
+// Button Select: native radios whose labels look like buttons. The radio is
+// visually hidden but not display: none, so it still takes focus, arrow
+// keys and clicks on its label, and is still read out. Focus and the checked
+// state show on the label.
+.cera-form__field--button-select .cera-form__choice {
+    position: relative;
+    > input {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+        + label {
+            cursor: pointer;
+        }
+        &:checked + label {
+            text-decoration: underline;
+        }
+        &:focus-visible + label {
+            outline: 2px solid currentColor;
+            outline-offset: 2px;
+        }
+    }
+}
+
+// Range: the browser's default is a short fixed width.
+.cera-form__range {
+    display: flex;
+    align-items: center;
+    input {
+        width: 100%;
+        max-width: 100%;
+    }
+}
+
+// Toggle: the switch between its state's labels.
+.cera-form__toggle {
+    display: inline-flex;
+    align-items: center;
+}
