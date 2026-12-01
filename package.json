@@ -33,6 +33,11 @@
       "types": "./dist/next/cache.d.ts",
       "default": "./dist/next/cache.js"
     },
+    "./next/proxy": {
+      "source": "./src/next/proxy.ts",
+      "types": "./dist/next/proxy.d.ts",
+      "default": "./dist/next/proxy.js"
+    },
     "./panels": {
       "source": "./src/panels/index.ts",
       "types": "./dist/panels/index.d.ts",
@@ -62,6 +67,11 @@
       "source": "./src/admin/index.ts",
       "types": "./dist/admin/index.d.ts",
       "default": "./dist/admin/index.js"
+    },
+    "./smtp": {
+      "source": "./src/smtp/index.ts",
+      "types": "./dist/smtp/index.d.ts",
+      "default": "./dist/smtp/index.js"
     },
     "./admin.css": "./dist/admin/admin.css"
   },
@@ -94,7 +104,8 @@
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.0",
     "next": "^16.4.0",
-    "react": "^19.3.1"
+    "react": "^19.3.1",
+    "nodemailer": "^10.6.1"
   },
   "peerDependenciesMeta": {
     "@supabase/ssr": {
@@ -108,16 +119,21 @@
     },
     "next": {
       "optional": true
+    },
+    "nodemailer": {
+      "optional": true
     }
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.16",
     "@supabase/supabase-js": "^2.119.0",
     "@types/node": "^26.6.6",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@types/sanitize-html": "^2.16.2",
     "happy-dom": "21.0.4",
+    "nodemailer": "^10.6.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tsx": "^4.23.15",

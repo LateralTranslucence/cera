@@ -33,9 +33,9 @@ A site's content types live in `cera/content-types/`, one file each. A new one n
 
 1. **The definition:** `cera/content-types/case-study.ts`, a `defineContentType` call. It covers its fields (`boxes`) and panels, its `route` (e.g. `/case-studies/[slug]`), SEO and JSON-LD, and how the admin shows it (`editor`: its sidebar icon, group, address and names). Field labels are optional: `imageCredit: field.text()` is labeled "Image credit".
 2. **A view,** if it has pages of its own: `components/CaseStudyView.tsx`, given `{ page, loadContext }`.
-3. **One line each** in `cera/index.ts` (`contentTypes`) and `cera/views.ts` (`case_study: CaseStudyView`).
+3. **One line each** in `cera/index.ts` (`contentTypes`) and in `views` in `cera/server.tsx` (`case_study: CaseStudyView`).
 
-The admin (`createCera`, in `cera/admin.tsx`) builds the type's sidebar entry, list, new and edit screens from the definition. The site's catch-all route serves its pages at their `route` (`matchRoute`).
+`createCera` (in `cera/server.tsx`) builds the type's sidebar entry, list, new and edit screens from the definition, and `cera.SitePage`, the site's catch-all route, serves its pages at their `route` (`matchRoute`) with that view.
 
 ## A new site
 

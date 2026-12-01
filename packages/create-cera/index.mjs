@@ -137,7 +137,7 @@ fill('package.json', (text) => {
   return `${JSON.stringify(site, null, 2)}\n`;
 });
 fill('README.md', (text) => movePorts(text.replaceAll('__NAME__', name), { block, devPort }));
-for (const file of ['.env.example', 'lib/email.ts']) fill(file, (text) => movePorts(text, { block, devPort }));
+for (const file of ['.env.example']) fill(file, (text) => movePorts(text, { block, devPort }));
 fill('supabase/config.toml', (text) => siteSupabaseConfig(text, { name, block, devPort }));
 
 const ports = blockPorts(block);
