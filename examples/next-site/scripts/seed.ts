@@ -286,7 +286,7 @@ const pages: StoredPage[] = [
   },
 ];
 
-/** The header and footer menus (lib/menus.ts shows them by these IDs). Links to pages follow them by id. */
+/** The header and footer menus (the site layout shows them by these IDs, with cera.loadMenu). Links to pages follow them by id. */
 const menus: StoredPage[] = [
   {
     id: '00000000-0000-4000-8000-00000000c101',

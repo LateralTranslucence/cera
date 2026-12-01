@@ -88,9 +88,9 @@ Sign in to the admin with \`CERA_ADMIN_EMAIL\` / \`CERA_ADMIN_PASSWORD\` from \`
 
 ## Where things are
 
-- \`cera/\`: the content types (landing pages, simple pages, admin pages), the background palette, and the admin's settings (\`cera/admin.tsx\`: \`createCera\`, with the site's own screens and sidebar entries).
-- \`app/(site)\`: the public site. \`app/admin\` and \`app/api/cera\` are one file each that hand every admin screen and Cera's handlers (forms, search, preview, cleanup) to the package, so updating Cera updates them.
-- \`lib/\`: sign-in, Supabase clients, page loading and icon sets.
+- \`cera/\`: the content types (landing pages, simple pages, admin pages), the background palette, and \`cera/server.tsx\`: \`createCera\`, with each type's view and the site's own screens and sidebar entries.
+- \`app/(site)\`: the public site, its layout and styles. Its pages (\`cera.SitePage\`), \`app/admin\` and \`app/api/cera\` are one file each that hand pages, every admin screen and Cera's handlers (forms, search, preview, cleanup) to the package, so updating Cera updates them.
+- \`components/\`: each type's view.
 - \`supabase/migrations\`: Cera's database. Newer Cera versions ship new migrations; copy them in and run \`npx supabase migration up\`.
 
 ## Updating Cera

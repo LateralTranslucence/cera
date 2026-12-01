@@ -1,7 +1,7 @@
 import 'server-only';
 import { readPage, roleAtLeast, type PageOf, type StoredPage } from '@lateraltranslucence/cera';
 import { adminPage } from '../cera/index.ts';
-import type { Staff } from './auth.ts';
+import type { Staff } from '@lateraltranslucence/cera/next';
 
 type AdminPage = PageOf<typeof adminPage>;
 

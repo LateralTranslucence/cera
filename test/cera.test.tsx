@@ -97,3 +97,34 @@ test('createCera: screens need someone signed in, and each has a title', async (
   assert.deepEqual(await admin.generateMetadata(at(['team', 'about'])), { title: 'Team: about' });
   assert.deepEqual(await admin.generateMetadata(at(['settings'])), { title: 'Settings' });
 });
+
+test('createCera: without its own clients or sign-in, it reads the environment, when first needed', async () => {
+  const saved = { url: process.env.NEXT_PUBLIC_SUPABASE_URL, key: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY };
+  delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  try {
+    // Making it needs nothing (a build has no secrets).
+    const site = createCera({ contentTypes, Client: () => null });
+    // Signing out needs who is signed in: the missing setting is named.
+    await assert.rejects(site.routes.POST(new Request('http://localhost/api/cera/sign-out', { method: 'POST' }), at(['sign-out'])), /Missing environment variable NEXT_PUBLIC_SUPABASE_URL/);
+  } finally {
+    if (saved.url !== undefined) process.env.NEXT_PUBLIC_SUPABASE_URL = saved.url;
+    if (saved.key !== undefined) process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = saved.key;
+  }
+});
+
+test('createCera: each routed type is shown by its view; one without names what to add', () => {
+  const View = () => null;
+  const { cera: withViews } = cera({ views: { landing_page: View } } as Partial<CeraOptions>);
+  assert.equal(withViews.views.viewFor('landing_page'), View);
+  assert.throws(() => withViews.views.viewFor('simple_page'), /"simple_page" has a route but no view.*simple_page: SimplePageView/);
+  assert.deepEqual(
+    withViews.views.routedTypes.map((type) => type.name),
+    contentTypes.filter((type) => type.route).map((type) => type.name),
+  );
+});
+
+test('createCera: loadMenu needs the Menu type', async () => {
+  const { cera: withoutMenus } = cera({ contentTypes: contentTypes.filter((type) => type.name !== 'cera_menu') });
+  await assert.rejects(withoutMenus.loadMenu('main'), /loadMenu needs the Menu content type/);
+});
