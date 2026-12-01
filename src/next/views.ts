@@ -1,28 +1,24 @@
 /**
- * Which component shows each content type's pages on the public site. The
- * site's catch-all route finds the page for an address (`matchRoute`, then
- * findPublishedPage) and renders its type's view:
+ * Which component shows each content type's pages on the public site.
+ * createCera builds this from its `views` (and Cera's own views for its
+ * page types); `cera.SitePage` finds the page for an address and renders
+ * its type's view with the page, its content type and a load context:
  *
- *   // cera/views.ts
- *   export const views = defineViews(contentTypes, {
- *     landing_page: LandingPageView,
- *     simple_page: SimplePageView,
- *   });
- *
- *   // components/RoutedPage.tsx
- *   const View = views.viewFor(loaded.type);
- *   return <View page={loaded.page} loadContext={loadContext} />;
+ *   createCera({ contentTypes, views: { case_study: CaseStudyView }, … })
  *
  * Each view is typed by its own content type's pages. Types without a
- * `route` (forms, icons) need none.
+ * `route` (forms, icons) need none. defineViews is the same map on its own,
+ * for a site that renders pages by hand.
  */
 import type { ComponentType } from 'react';
 import type { AnyContentType, PageOf } from '../content-type.ts';
 import type { LoadContext } from '../panel.ts';
 
-/** What every view is given: the page, and how its panels look up linked pages, forms and the rest. */
+/** What every view is given: the page, its content type, and how its panels look up linked pages, forms and the rest. */
 export interface ViewProps<Type extends AnyContentType> {
   page: PageOf<Type>;
+  /** The page's content type: the site's own, when it extended one of Cera's (for its jsonLd, breadcrumbs and panels). */
+  contentType: Type;
   loadContext: Pick<LoadContext, 'pages' | 'draft' | 'forms' | 'icons' | 'search'>;
 }
 

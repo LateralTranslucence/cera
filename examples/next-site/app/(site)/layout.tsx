@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { NavMenu } from '@lateraltranslucence/cera/next';
 import { cera } from '@/cera/server.tsx';
+// Cera's structural styles (the Developers Only theme's base layer), then this site's own look.
+import '@lateraltranslucence/cera/site.css';
 import './globals.css';
 
 export const metadata = { title: { default: 'Cera example', template: '%s · Cera example' } };

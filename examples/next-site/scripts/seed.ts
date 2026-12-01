@@ -18,7 +18,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { StoredPage } from '@lateraltranslucence/cera';
 import { getPageForEditing, savePage } from '@lateraltranslucence/cera/supabase';
 import { menuType } from '@lateraltranslucence/cera/menus';
-import { landingPage } from '../cera/content-types/landing-page.ts';
+import { landingPage } from '../cera/index.ts';
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const secret = process.env.SUPABASE_SECRET_KEY;
@@ -124,7 +124,6 @@ const pages: StoredPage[] = [
     boxes: {
       hero: { title: 'About Cera', copy: '<p><em>Cera</em> is Latin for wax, as in Roman wax writing tablets.</p>' },
       seo: { title: 'About Cera', description: 'Why it is called Cera, and what it replaces.' },
-      admin: { schemaType: 'AboutPage' },
     },
     panels: [
       {

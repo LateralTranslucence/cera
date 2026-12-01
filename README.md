@@ -29,10 +29,10 @@ Inside this repository, the package's own imports resolve to `src/` through the 
 
 ## Adding a content type
 
-A site's content types live in `cera/content-types/`, one file each. A new one needs:
+Cera brings landing pages, simple pages and admin pages (`@lateraltranslucence/cera/pages`), with their views and the Team screen; `extendContentType` adds fields to one. A site's own content types live in `cera/content-types/`, one file each. A new one needs:
 
 1. **The definition:** `cera/content-types/case-study.ts`, a `defineContentType` call. It covers its fields (`boxes`) and panels, its `route` (e.g. `/case-studies/[slug]`), SEO and JSON-LD, and how the admin shows it (`editor`: its sidebar icon, group, address and names). Field labels are optional: `imageCredit: field.text()` is labeled "Image credit".
-2. **A view,** if it has pages of its own: `components/CaseStudyView.tsx`, given `{ page, loadContext }`.
+2. **A view,** if it has pages of its own: `components/CaseStudyView.tsx`, given `{ page, contentType, loadContext }`. Cera's `site.css` styles what Cera renders; the site's own stylesheet gives the look.
 3. **One line each** in `cera/index.ts` (`contentTypes`) and in `views` in `cera/server.tsx` (`case_study: CaseStudyView`).
 
 `createCera` (in `cera/server.tsx`) builds the type's sidebar entry, list, new and edit screens from the definition, and `cera.SitePage`, the site's catch-all route, serves its pages at their `route` (`matchRoute`) with that view.

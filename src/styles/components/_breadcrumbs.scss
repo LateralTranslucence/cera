@@ -1,0 +1,23 @@
+// Theme: components/breadcrumbs.scss. ul.breadcrumbs → nav.breadcrumbs > ol
+// (Breadcrumbs, cera/pages/views); the separator is a character, not the
+// theme's icon-font glyph.
+@use '../abstracts' as *;
+
+.breadcrumbs ol {
+    display: flex;
+    flex-wrap: wrap;
+    list-style: none;
+    > li {
+        list-style: none;
+        // Separator between crumbs.
+        &:not(:last-child)::after {
+            content: '\203A';
+            margin-inline: 0.5em;
+        }
+    }
+}
+.breadcrumbs {
+    @include print {
+        display: none;
+    }
+}

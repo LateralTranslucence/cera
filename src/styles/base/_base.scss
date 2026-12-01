@@ -1,0 +1,41 @@
+// Theme: app/styles/base/_base.scss, without div#root (the site's frame is
+// the site's own).
+//
+// Element defaults: structural and normalising rules only. Type scale,
+// weight, tracking and colour are the site's.
+
+body {
+    // Contains overflow from full-bleed children so the page never scrolls sideways.
+    overflow-x: hidden;
+}
+
+// Keeps super/subscripts from stretching the line box they sit in.
+sub, sup {
+    font-size: 0.75em;
+    line-height: 1;
+    position: relative;
+    vertical-align: baseline;
+}
+sup {
+    top: -0.5em;
+}
+sub {
+    bottom: -0.25em;
+}
+
+// Nav menus render as a row of items.
+menu, nav > ul {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    list-style: none;
+    > li {
+        list-style: none;
+    }
+}
+
+// Cera's own: media never overflow their column.
+img, video {
+    max-width: 100%;
+    height: auto;
+}

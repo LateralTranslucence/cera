@@ -1,0 +1,12 @@
+// Theme: app/styles/base/_layout.scss. The theme's .container is Cera's
+// .panel__inner and .hero__inner; the page skeleton (div#root's grid) is
+// the site's own frame, so it isn't here.
+//
+// The containers establish the column and centre it; the gutter width is a
+// design decision, so the site supplies the horizontal padding (and any max-width).
+.panel__inner, .hero__inner {
+    width: 100%;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+}

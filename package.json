@@ -58,6 +58,16 @@
       "types": "./dist/menus/index.d.ts",
       "default": "./dist/menus/index.js"
     },
+    "./pages": {
+      "source": "./src/pages/index.ts",
+      "types": "./dist/pages/index.d.ts",
+      "default": "./dist/pages/index.js"
+    },
+    "./pages/views": {
+      "source": "./src/pages/views.tsx",
+      "types": "./dist/pages/views.d.ts",
+      "default": "./dist/pages/views.js"
+    },
     "./supabase": {
       "source": "./src/supabase/index.ts",
       "types": "./dist/supabase/index.d.ts",
@@ -73,7 +83,9 @@
       "types": "./dist/smtp/index.d.ts",
       "default": "./dist/smtp/index.js"
     },
-    "./admin.css": "./dist/admin/admin.css"
+    "./admin.css": "./dist/admin/admin.css",
+    "./site.css": "./dist/site.css",
+    "./styles/*": "./dist/styles/*"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -104,8 +116,8 @@
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.0",
     "next": "^16.4.0",
-    "react": "^19.3.1",
-    "nodemailer": "^10.6.1"
+    "nodemailer": "^10.6.1",
+    "react": "^19.3.1"
   },
   "peerDependenciesMeta": {
     "@supabase/ssr": {
@@ -136,6 +148,7 @@
     "nodemailer": "^10.6.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "sass": "^1.108.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   },

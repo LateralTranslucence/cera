@@ -1,0 +1,55 @@
+// Cera's own: markup the theme never styled, structural rules only.
+
+// Menus (cera/menus' Menu and NavMenu): a submenu shows while its item is open.
+.cera-menu__list, .cera-menu__submenu {
+    list-style: none;
+}
+.cera-menu__item {
+    position: relative;
+}
+.cera-menu__link, .cera-menu__toggle {
+    display: inline-flex;
+    align-items: center;
+    color: inherit;
+    font: inherit;
+}
+.cera-menu__toggle {
+    border: 0;
+    background: none;
+    cursor: pointer;
+}
+.cera-menu__submenu {
+    display: none;
+}
+.cera-menu__item.is-open > .cera-menu__submenu {
+    display: block;
+}
+.cera-menu__icon {
+    width: 1.1em;
+    height: 1.1em;
+}
+
+// Icons (cera/icons): inline SVG in the text colour; size them with width or font-size.
+.cera-icon-glyph {
+    display: inline-flex;
+    flex: none;
+    width: 1.5em;
+    height: 1.5em;
+    > svg {
+        width: 100%;
+        height: 100%;
+    }
+}
+
+// The preview banner (cera.PreviewBanner).
+.draft-banner {
+    text-align: center;
+}
+
+// Simple pages (SimplePageView): a reading column.
+.simple-page__inner {
+    margin: 0 auto;
+}
+.simple-page__image img {
+    width: 100%;
+}

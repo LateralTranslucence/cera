@@ -1,0 +1,22 @@
+// Theme: components/buttons.scss. .solid-button, .text-button… → .cta (CtaLink):
+// the box and the affordance only. Padding, colour, weight and motion are the site's.
+@use '../abstracts' as *;
+
+.cta {
+    display: inline-block;
+    width: fit-content;
+    white-space: nowrap;
+    cursor: pointer;
+    &:hover {
+        text-decoration: none;
+    }
+    @include max-480 {
+        white-space: normal;
+    }
+}
+
+// Cera's own: a panel's CTAs (p.ctas) sit in a row and wrap.
+.ctas {
+    display: flex;
+    flex-wrap: wrap;
+}

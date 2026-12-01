@@ -1,0 +1,36 @@
+// Theme: components/panels.scss. section.panel → .panel (PanelFrame),
+// .overlay → .has-overlay, div.container → .panel__inner. (The theme's
+// .has-avatar has no Cera counterpart.)
+.panel {
+    position: relative;
+    overflow: hidden;
+    // --background-image is set inline from the panel's Background field.
+    background-image: var(--background-image);
+    background-size: cover;
+    background-position: 50% 50%;
+    background-repeat: no-repeat;
+
+    // A scrim needs a stacking context for the content to sit above.
+    &.has-overlay {
+        z-index: 1;
+    }
+    .panel__inner {
+        position: relative;
+        z-index: 1;
+    }
+}
+
+// Cera's own: the Background field's overlay and video (the theme drew them in its extensions).
+.panel.has-overlay::before, .hero--overlay::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgb(0 0 0 / 0.45);
+}
+.panel__video, .hero__video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}

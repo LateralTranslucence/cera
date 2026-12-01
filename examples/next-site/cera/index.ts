@@ -1,13 +1,13 @@
 /** The site's Cera content types. The admin and the routes read from here. */
+import { extendContentType } from '@lateraltranslucence/cera';
 import { formType as baseFormType } from '@lateraltranslucence/cera/forms';
 import { iconType } from '@lateraltranslucence/cera/icons';
 import { menuType } from '@lateraltranslucence/cera/menus';
-import { adminPage } from './content-types/admin-page.ts';
+import { adminPage, simplePage } from '@lateraltranslucence/cera/pages';
 import { landingPage } from './content-types/landing-page.ts';
-import { simplePage } from './content-types/simple-page.ts';
 
 /** Forms, edited by admins only, as in the theme (restrict_users). Editors still read submissions. */
-const formType = { ...baseFormType, editRoles: ['admin'] as const };
+const formType = extendContentType(baseFormType, { editRoles: ['admin'] });
 
 export { adminPage, formType, iconType, landingPage, menuType, simplePage };
 /**

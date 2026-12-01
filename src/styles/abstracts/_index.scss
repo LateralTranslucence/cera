@@ -1,0 +1,8 @@
+// Theme: app/styles/abstracts/_index.scss. A site's own SCSS can use these:
+//   @use '@lateraltranslucence/cera/styles/abstracts' as *;
+@forward 'breakpoint';
+@forward 'color';
+@forward 'font';
+@forward 'function';
+@forward 'mixin';
+@forward 'size';

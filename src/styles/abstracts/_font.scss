@@ -1,0 +1,18 @@
+// Theme: app/styles/abstracts/_font.scss, without the Font Awesome types
+// (icon, brand): Cera's icons are SVG, and the webfonts aren't Cera's to ship.
+$font-stack: sans-serif !default;
+
+@mixin font($type) {
+    @if $type == regular {
+        font-family: $font-stack;
+        font-weight: 400;
+    }
+    @if $type == bold {
+        font-family: $font-stack;
+        font-weight: 700;
+    }
+    @if $type == medium {
+        font-family: $font-stack;
+        font-weight: 500;
+    }
+}

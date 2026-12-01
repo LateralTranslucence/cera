@@ -36,7 +36,7 @@ import { cache, type ComponentType, type ReactNode } from 'react';
 import { draftMode, headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { adminPathOf, adminTitleOf, matchRoute, type AnyContentType } from '../content-type.ts';
+import { adminPathOf, adminTitleOf, matchRoute, rootTypeOf, type AnyContentType } from '../content-type.ts';
 import type { PageIssue } from '../document.ts';
 import { approvalEmail, type ApprovalNotice } from '../approvals.ts';
 import { CERA_ROLES, roleAtLeast } from '../roles.ts';
@@ -48,6 +48,10 @@ import { menuType } from '../menus/menu-type.ts';
 import type { MenuLink } from '../menus/model.ts';
 import { mediaUrl } from '../media-url.ts';
 import type { AdminScreenProps } from '../admin/AdminClient.tsx';
+import { adminPage } from '../pages/admin-page.ts';
+import { landingPage } from '../pages/landing-page.ts';
+import { simplePage } from '../pages/simple-page.ts';
+import { LandingPageView, SimplePageView } from '../pages/views.tsx';
 import { findDraftPage, findPublishedPage, getApprovalSettings, getMenu, getRevisionPage, listCeraUsers, listPages, listSubmissions, supabaseIcons } from '../supabase/index.ts';
 import { createAdminActions, type AdminActions, type AdminActionsOptions } from './admin-actions.ts';
 import { createAdminScreens, type AdminItem, type ShellProps } from './admin-screens.tsx';
@@ -61,7 +65,8 @@ import { pageMetadata } from './metadata.ts';
 import { createExitPreviewHandler, createPreviewHandler, previewedVersion, previewSecret } from './preview.ts';
 import { createSearchHandler } from './search.ts';
 import { createSubmissionsExportHandler } from './submissions.ts';
-import { defineViews, type Views } from './views.ts';
+import { TeamScreen, teamItems } from './team.tsx';
+import { defineViews, type ViewProps, type Views } from './views.ts';
 
 /** One email Cera sends: what createCera's `mail` gets (cera/smtp's smtpMail makes one). */
 export interface CeraEmail {
@@ -84,7 +89,11 @@ export interface CeraScreen {
 
 export interface CeraOptions<Types extends readonly AnyContentType[] = readonly AnyContentType[]> {
   contentTypes: Types;
-  /** Which component shows each routed type's pages on the site (`SitePage`), by type name. */
+  /**
+   * Which component shows each routed type's pages on the site (`SitePage`),
+   * by type name. Cera's landing and simple pages (cera/pages), and types
+   * extended from them, have views already; naming one here replaces it.
+   */
   views?: Views<Types>;
   /** Who is signed in (createStaffAuth's result). Default: createStaffAuth from NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY. */
   auth?: Pick<StaffAuth, 'requireStaff' | 'userClient'>;
@@ -168,6 +177,15 @@ export function createCera<const Types extends readonly AnyContentType[]>(option
     options.icons === false
       ? undefined
       : (options.icons ?? ((client: SupabaseClient, draft: boolean) => createIconLibrary(iconsType ? [supabaseIcons(client, { draft }), lucideIcons] : [lucideIcons])));
+  // Admin pages (cera/pages' adminPage, or a type extended from it) are read under Team.
+  const adminPagesType = contentTypes.find((contentType) => rootTypeOf(contentType) === adminPage);
+  const ownScreens: Record<string, CeraScreen> = {
+    ...(adminPagesType && {
+      team: { title: 'Team', render: (props) => <TeamScreen {...props} contentType={adminPagesType} basePath={basePath} /> },
+    }),
+    // The site's own; one called `team` replaces Cera's.
+    ...options.screens,
+  };
   for (const key of Object.keys(options.screens ?? {})) {
     if (BUILT_IN.has(key) || contentTypes.some((contentType) => adminPathOf(contentType) === key)) throw new Error(`createCera: the screen "${key}" has the same address as one of Cera's (${basePath}/${key}). Pick another key.`);
   }
@@ -228,6 +246,7 @@ export function createCera<const Types extends readonly AnyContentType[]>(option
             { key: 'settings', section: 'Site', label: 'Settings', href: `${basePath}/settings`, icon: 'sliders' as const },
           ]
         : []),
+      ...(adminPagesType && !options.screens?.team ? await teamItems(staff, adminPagesType, basePath) : []),
     ];
   }
 
@@ -388,7 +407,7 @@ export function createCera<const Types extends readonly AnyContentType[]>(option
           return <Submissions searchParams={query} />;
       }
     }
-    const own = options.screens?.[first];
+    const own = Object.hasOwn(ownScreens, first) ? ownScreens[first] : undefined;
     if (own) {
       const staff = await requireStaff(own.role);
       return own.render({ staff, path: path.slice(1), searchParams: query, Shell });
@@ -406,7 +425,7 @@ export function createCera<const Types extends readonly AnyContentType[]>(option
     const titles: Record<string, string> = { login: 'Sign in', account: 'Account', users: 'People', settings: 'Settings', approvals: 'Approvals', media: 'Media', submissions: 'Submissions' };
     if (!first) return { title: 'Cera admin' };
     if (path.length === 1 && titles[first]) return { title: titles[first] };
-    const own = options.screens?.[first];
+    const own = Object.hasOwn(ownScreens, first) ? ownScreens[first] : undefined;
     if (own) return { title: typeof own.title === 'function' ? own.title(path.slice(1)) : own.title };
     return screens.metadataFor(first, path.length === 1 ? 'list' : second === 'new' ? 'new' : 'edit');
   }
@@ -482,7 +501,15 @@ export function createCera<const Types extends readonly AnyContentType[]>(option
   /* The public site                                                   */
   /* ---------------------------------------------------------------- */
 
-  const views = defineViews(contentTypes, options.views ?? ({} as Views<Types>));
+  /** Cera's views for its own page types, by the type they're built on. */
+  const builtInViews = new Map<AnyContentType, ComponentType<ViewProps<AnyContentType>>>([
+    [landingPage, LandingPageView as ComponentType<ViewProps<AnyContentType>>],
+    [simplePage, SimplePageView as ComponentType<ViewProps<AnyContentType>>],
+  ]);
+  const views = defineViews(contentTypes, {
+    ...Object.fromEntries(contentTypes.flatMap((contentType) => (builtInViews.has(rootTypeOf(contentType)) ? [[contentType.name, builtInViews.get(rootTypeOf(contentType))!]] : []))),
+    ...options.views,
+  } as Views<Types>);
   /** How panels' `load` looks up linked pages, forms, icons and searches: live (cached) for visitors, working copies in draft mode. */
   const loadContext = createLoadContexts({ contentTypes, publicClient, serviceClient, ...(icons && { icons }) });
 
@@ -522,7 +549,7 @@ export function createCera<const Types extends readonly AnyContentType[]>(option
     const loaded = await loadPage((await params).path ?? []);
     if (!loaded) notFound();
     const View = views.viewFor(loaded.type);
-    return <View page={loaded.page as never} loadContext={loadContext(loaded.draft)} />;
+    return <View page={loaded.page as never} contentType={views.typeOf(loaded.type)} loadContext={loadContext(loaded.draft)} />;
   }
 
   /** Each page's title, description, image and robots (the type's `seo`). */

@@ -1,0 +1,36 @@
+// Theme: components/gallery.scss, with Cera's markup (GalleryClient).
+// button.panel-gallery__trigger → .gallery__open.
+.gallery {
+    list-style: none;
+}
+// Strips the UA button chrome so the trigger renders as a plain tile, and
+// keeps a visible focus ring since the tile carries no other affordance.
+.gallery__open {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    &:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 2px;
+    }
+}
+// Cera's own: the full-size view (a <dialog>) and its controls.
+.gallery__full {
+    img {
+        max-height: 80vh;
+        width: auto;
+        margin: 0 auto;
+        object-fit: contain;
+    }
+}
+.gallery__controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    button {
+        cursor: pointer;
+    }
+}

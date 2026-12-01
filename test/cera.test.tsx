@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createCera, type CeraOptions } from '../src/next/index.ts';
 import { contentTypes } from '../examples/next-site/cera/index.ts';
+import { defineContentType } from '../src/content-type.ts';
+import { LandingPageView, SimplePageView } from '../src/pages/views.tsx';
 
 const NOT_SIGNED_IN = new Error('not signed in');
 
@@ -113,15 +115,29 @@ test('createCera: without its own clients or sign-in, it reads the environment, 
   }
 });
 
-test('createCera: each routed type is shown by its view; one without names what to add', () => {
+test('createCera: each routed type is shown by its view; Cera\'s page types have theirs; one without names what to add', () => {
   const View = () => null;
-  const { cera: withViews } = cera({ views: { landing_page: View } } as Partial<CeraOptions>);
-  assert.equal(withViews.views.viewFor('landing_page'), View);
-  assert.throws(() => withViews.views.viewFor('simple_page'), /"simple_page" has a route but no view.*simple_page: SimplePageView/);
-  assert.deepEqual(
-    withViews.views.routedTypes.map((type) => type.name),
-    contentTypes.filter((type) => type.route).map((type) => type.name),
-  );
+  const caseStudy = defineContentType({ name: 'case_study', label: 'Case Study', route: '/case-studies/[slug]', boxes: {} });
+  const { cera: site } = cera({ contentTypes: [...contentTypes, caseStudy], views: { landing_page: View } } as Partial<CeraOptions>);
+  // The site's own replaces Cera's.
+  assert.equal(site.views.viewFor('landing_page'), View);
+  // Cera's page types (simplePage is the package's here) get Cera's view.
+  assert.equal(site.views.viewFor('simple_page'), SimplePageView);
+  assert.throws(() => site.views.viewFor('case_study'), /"case_study" has a route but no view.*case_study: CaseStudyView/);
+
+  // A type extended from Cera's landing page gets its view too, when the site names none.
+  const { cera: plain } = cera();
+  assert.equal(plain.views.viewFor('landing_page'), LandingPageView);
+});
+
+test('createCera: admin pages bring the Team screen; without them there is none', async () => {
+  const { cera: withTeam } = cera();
+  await assert.rejects(draw(withTeam.Page({ ...at(['team', 'style-guide']), searchParams: Promise.resolve({}) })), NOT_SIGNED_IN);
+  assert.deepEqual(await withTeam.generateMetadata(at(['team', 'style-guide'])), { title: 'Team' });
+
+  const { cera: noTeam } = cera({ contentTypes: contentTypes.filter((type) => type.name !== 'admin_page') });
+  // With no admin pages, team is just an address that isn't a content type: not found.
+  await assert.rejects(draw(noTeam.Page({ ...at(['team', 'style-guide']), searchParams: Promise.resolve({}) })), /NEXT_HTTP_ERROR_FALLBACK;404|NEXT_NOT_FOUND|not found/i);
 });
 
 test('createCera: loadMenu needs the Menu type', async () => {

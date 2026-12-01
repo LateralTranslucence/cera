@@ -1,0 +1,15 @@
+// Theme: components/quotes.scss is empty. Cera's own: two or more quotes
+// scroll sideways (.quotes--slider, scroll snap, no script).
+.quotes {
+    list-style: none;
+}
+.quotes--slider {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(min(85%, 320px), 1fr);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    > .quote {
+        scroll-snap-align: start;
+    }
+}

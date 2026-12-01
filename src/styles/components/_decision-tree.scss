@@ -1,0 +1,42 @@
+// Theme: components/decision-tree.scss, with Cera's markup (DecisionTreeClient).
+// Cera's cards open in place (the detail shows, .is-open), rather than the
+// theme's sideways rail, so the rail's widths aren't here; the rest is.
+@use '../abstracts' as *;
+
+.decision-tree {
+    list-style: none;
+}
+.decision-tree__card {
+    list-style: none;
+    position: relative;
+}
+.decision-tree__detail {
+    &[hidden] {
+        display: none;
+    }
+}
+.decision-tree__list {
+    > li {
+        list-style: none;
+        position: relative;
+    }
+    a {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+    }
+}
+// Strips UA button chrome.
+.decision-tree__toggle {
+    background: transparent;
+    border: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    &[hidden] {
+        display: none;
+    }
+    &:focus-visible {
+        outline: 2px currentColor dashed;
+    }
+}

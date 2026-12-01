@@ -9,7 +9,9 @@
 //     description): the title is the editor's built-in field, and the
 //     description is rich text. Search engines get the description's first
 //     160 characters, with its formatting removed.
-import { defineContentType, field, plainText } from '@lateraltranslucence/cera';
+import { defineContentType } from '../content-type.ts';
+import { field } from '../fields.ts';
+import { plainText } from '../text.ts';
 
 export const simplePage = defineContentType({
   name: 'simple_page',

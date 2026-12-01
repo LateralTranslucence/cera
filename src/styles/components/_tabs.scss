@@ -1,0 +1,60 @@
+// Theme: components/tabs.scss, with Cera's markup (TabsClient): div.tabs__nav
+// (role tablist) of button.tabs__tab, then div.tabs__panel, each with its
+// media (.tabs__media) and text (.tabs__text: heading, copy, CTA). Cera's
+// tab rail scrolls sideways rather than becoming a dropdown.
+@use '../abstracts' as *;
+
+.tabs__nav {
+    display: flex;
+    justify-content: flex-start;
+    overflow-x: auto;
+}
+// Strips UA button chrome; the selected tab is not re-selectable.
+.tabs__tab {
+    position: relative;
+    background: transparent;
+    border: none;
+    color: inherit;
+    font: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+    &[aria-selected="true"] {
+        cursor: default;
+    }
+}
+.tabs__panel {
+    position: relative;
+    // Panels are toggled with the hidden attribute.
+    &:not([hidden]) {
+        display: grid;
+    }
+    &[hidden] {
+        display: none;
+    }
+    grid-template-columns: 55% 40%;
+    grid-template-areas: "text media";
+    column-gap: 5%;
+    > .tabs__media {
+        grid-area: media;
+        width: 100%;
+        max-width: 100%;
+    }
+    > .tabs__text {
+        grid-area: text;
+    }
+    &:not(:has(> .tabs__media)) {
+        grid-template-columns: 100%;
+        grid-template-areas: "text";
+    }
+    @include max-800 {
+        grid-template-columns: 100%;
+        grid-template-areas:
+            "media"
+            "text";
+    }
+}
+// Cera's own: the in-page link target, above the panel so a sticky header doesn't cover it.
+.tabs__anchor {
+    position: absolute;
+    top: -5rem;
+}

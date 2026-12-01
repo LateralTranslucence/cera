@@ -1,0 +1,19 @@
+// Theme: components/featured-post.scss and featured-media.scss.
+// section.panel-type-featured-post → .panel--featured-post (.featured-post);
+// the featured media's full-width option → .is-full-width.
+.panel--featured-post .featured-post {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+}
+
+.panel--featured-media .featured-media {
+    max-width: 100%;
+    img, video, iframe {
+        width: 100%;
+    }
+}
+.panel--featured-media.is-full-width .featured-media {
+    max-width: 100%;
+}

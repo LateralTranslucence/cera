@@ -1,0 +1,21 @@
+// Theme: components/blocks.scss and list.scss. ul.blocks → .blocks (Blocks):
+// the column count comes from the panel's Blocks Per Row, as --per-row (the
+// theme used .blocks--one… classes). Card and Plain are .panel--card and
+// .panel--plain on the section.
+@use '../abstracts' as *;
+
+.blocks {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(var(--per-row, 3), minmax(0, 1fr));
+    list-style: none;
+    > .block {
+        list-style: none;
+        position: relative;
+        overflow: hidden;
+    }
+    // Cera's own: one column on narrow screens.
+    @include max-768 {
+        grid-template-columns: 100%;
+    }
+}
