@@ -42,19 +42,50 @@ const SUPABASE_STUB = `
   alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
 `;
 
-export async function createTestDb(): Promise<PGlite> {
+/**
+ * A database with every migration applied. `before` runs just ahead of the
+ * migrations whose file names contain its keys, to set up what an upgrade finds.
+ */
+export async function createTestDb(options: { before?: Record<string, (db: PGlite) => Promise<void>> } = {}): Promise<PGlite> {
   const db = new PGlite();
   await db.exec(SUPABASE_STUB);
   for (const file of readdirSync(MIGRATIONS).filter((fileName) => fileName.endsWith('.sql')).sort()) {
+    for (const [name, prepare] of Object.entries(options.before ?? {})) {
+      if (file.includes(name)) await prepare(db);
+    }
     await db.exec(readFileSync(join(MIGRATIONS, file), 'utf8'));
   }
   return db;
 }
 
-export async function addUser(db: PGlite, role: 'admin' | 'editor' | 'author' | 'viewer' | null): Promise<string> {
+/** An account with this role on a site: the default site, unless one is named. */
+export async function addUser(db: PGlite, role: 'admin' | 'editor' | 'author' | 'viewer' | null, site?: string): Promise<string> {
   const id = crypto.randomUUID();
-  await db.query('insert into auth.users (id, raw_app_meta_data) values ($1, $2)', [id, role ? { cera_role: role } : {}]);
+  await db.query('insert into auth.users (id, raw_app_meta_data) values ($1, $2)', [id, {}]);
+  if (role) await addMember(db, id, role, site);
   return id;
+}
+
+/** Gives an account a role on a site: the default site, unless one is named. */
+export async function addMember(db: PGlite, user: string, role: 'admin' | 'editor' | 'author' | 'viewer', site?: string): Promise<void> {
+  await db.query(
+    `insert into public.cera_members (site_id, user_id, role) values (coalesce($1::uuid, (select id from public.cera_sites where is_default)), $2, $3)
+     on conflict (site_id, user_id) do update set role = excluded.role`,
+    [site ?? null, user, role],
+  );
+}
+
+/** An account that is an admin of every site. */
+export async function addNetworkAdmin(db: PGlite): Promise<string> {
+  const id = crypto.randomUUID();
+  await db.query('insert into auth.users (id, raw_app_meta_data) values ($1, $2)', [id, { cera_network_admin: true }]);
+  return id;
+}
+
+/** Another site in the install. Returns its id. */
+export async function addSite(db: PGlite, key: string, options: { pathPrefix?: string } = {}): Promise<string> {
+  const result = await db.query<{ id: string }>('insert into public.cera_sites (key, name, path_prefix) values ($1, $1, $2) returning id', [key, options.pathPrefix ?? null]);
+  return result.rows[0]!.id;
 }
 
 export type DbRole = 'anon' | 'authenticated' | 'service_role';

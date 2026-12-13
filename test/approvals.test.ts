@@ -153,7 +153,7 @@ test('settings: parsed, admins only, checked, and not overwritten unseen', async
   for (const statement of ['update public.cera_settings set version = 9', 'update public.cera_approvals set status = $$approved$$', 'delete from public.cera_approval_events']) {
     await assert.rejects(queryAs(db, 'authenticated', statement, [], { sub: people.admin, app_metadata: { cera_role: 'admin' } }), /permission denied/);
   }
-  for (const call of [`cera_user_role('${people.admin}')`, `cera_withdraw_approval('${people.admin}', '${people.admin}')`, `cera_decide_approval('${people.admin}', 'approve', null, null, '${people.admin}')`]) {
+  for (const call of [`cera_user_role('${people.admin}', null)`, `cera_withdraw_approval('${people.admin}', '${people.admin}')`, `cera_decide_approval('${people.admin}', 'approve', null, null, '${people.admin}')`]) {
     await assert.rejects(queryAs(db, 'authenticated', `select public.${call}`, [], { sub: people.admin, app_metadata: { cera_role: 'admin' } }), /permission denied/);
   }
 });
@@ -431,7 +431,7 @@ test('requests follow the settings as they are now', async () => {
   const gone = newPage('Gone');
   await must(save('author', gone, 'submit', 0));
   const former = await addUser(db, 'editor');
-  await db.query(`update auth.users set raw_app_meta_data = '{}' where id = $1`, [former]);
+  await db.query('delete from public.cera_members where user_id = $1', [former]);
   assert.equal(await refused(decideApproval(server, { approvalId: (await request(gone)).id, decision: 'approve' }, { userId: former })), 'forbidden');
 });
 
