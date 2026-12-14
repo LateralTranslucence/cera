@@ -1,6 +1,6 @@
 /**
  * Who is signed in to the admin: Supabase Auth with the session in cookies
- * (@supabase/ssr), and the Cera role from the account's app_metadata.
+ * (@supabase/ssr), and their Cera role on the site, read from the database.
  *
  *   // lib/auth.ts
  *   import 'server-only';
@@ -14,13 +14,16 @@ import { redirect } from 'next/navigation';
 import { createServerClient } from '@supabase/ssr';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { roleAtLeast, type CeraRole } from '../roles.ts';
-import { ceraRoleOf } from '../supabase/users.ts';
+import { getOwnRole } from '../supabase/users.ts';
 
 export interface Staff {
   /** Acts as the signed-in user, so row-level security applies. */
   client: SupabaseClient;
   user: User;
+  /** Their role on `site`. */
   role: CeraRole;
+  /** The site's id, when one was named (createStaffAuth's `site`); otherwise the default site is meant. */
+  site?: string;
 }
 
 export interface StaffAuthOptions {
@@ -30,6 +33,8 @@ export interface StaffAuthOptions {
   signInPath?: string;
   /** Where someone without the role a screen needs is sent. Default `/admin?error=forbidden`. */
   forbiddenPath?: string;
+  /** The id of the site this request is for, in an install with several. Default: the default site. */
+  site?: () => string | undefined | Promise<string | undefined>;
 }
 
 export function createStaffAuth(options: StaffAuthOptions) {
@@ -55,17 +60,19 @@ export function createStaffAuth(options: StaffAuthOptions) {
   /**
    * The signed-in staff member, verified with Supabase Auth (getUser checks
    * the token with the auth server; the cookie alone isn't trusted).
-   * Redirects to sign in when there's no session or the account has no Cera
-   * role, and away when the role is below `minimum`.
+   * Their role is read fresh from the database, so a change applies at once.
+   * Redirects to sign in when there's no session or the account has no role
+   * on the site, and away when the role is below `minimum`.
    */
   async function requireStaff(minimum: CeraRole = 'viewer'): Promise<Staff> {
     const client = await userClient();
     const { data } = await client.auth.getUser();
     if (!data.user) redirect(signInPath);
-    const role = ceraRoleOf(data.user);
+    const site = await options.site?.();
+    const role = await getOwnRole(client, site);
     if (!role) redirect(`${signInPath}?error=no-role`);
     if (!roleAtLeast(role, minimum)) redirect(forbiddenPath);
-    return { client, user: data.user, role };
+    return { client, user: data.user, role, ...(site && { site }) };
   }
 
   return { userClient, requireStaff, signInPath };

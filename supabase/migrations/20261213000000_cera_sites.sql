@@ -256,13 +256,13 @@ as $$
   end
 $$;
 
--- The caller's own role on a site ('' for none).
-create function public.cera_site_role(p_site uuid) returns text
+-- The caller's own role on a site ('' for none): the default site when none is named.
+create function public.cera_site_role(p_site uuid default null) returns text
 language sql stable
 security definer
 set search_path = ''
 as $$
-  select public.cera_user_role(public.cera_uid(), p_site)
+  select public.cera_user_role(public.cera_uid(), coalesce(p_site, (select s.id from public.cera_sites s where s.is_default)))
 $$;
 
 -- The sites where the caller has at least this role. Row-level security

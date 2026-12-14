@@ -11,6 +11,12 @@
  *     on the server), never from the request body. The database checks this
  *     user's role (an author for drafts, an editor or admin for the rest) and
  *     the content type's approval settings (see ./approvals.ts).
+ *
+ * In an install with several sites, name the site (`site`: its id) in each
+ * call's options: reads then see only that site's pages, and a new page is
+ * created there. Without it, reads aren't limited to a site and a new page
+ * goes to the default site, which is right for an install with one site.
+ * The database checks the user's role on the page's own site either way.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { pageUrl, type AnyContentType, type PageOf } from '../content-type.ts';
@@ -64,11 +70,14 @@ export { cleanUpUploads, deleteMedia, finishMediaUpload, listMedia, MEDIA_BUCKET
 export {
   CERA_ROLE_LABELS,
   CERA_ROLES,
-  ceraRoleOf,
   createCeraUser,
+  getOwnRole,
   isCeraRole,
+  isNetworkAdmin,
   listCeraUsers,
+  putCeraMember,
   setCeraRole,
+  siteIdOrDefault,
   temporaryPassword,
   type CeraRole,
   type CeraUser,
@@ -86,6 +95,17 @@ interface PageRow {
   panels: StoredPanel[];
 }
 
+/** What the read functions take: readPage's options, and the site to read from. */
+export type PageReadOptions = Omit<ReadOptions, 'status'> & {
+  /** The site's id. Without it, pages of every site the client may read. */
+  site?: string;
+};
+
+/** Limits a query to a site's rows, when one is named. */
+function onSite<Query>(query: Query, site: string | undefined): Query {
+  return site ? (query as unknown as { eq(column: string, value: unknown): Query }).eq('site_id', site) : query;
+}
+
 function toStored(id: string, row: PageRow): StoredPage {
   return { id, contentType: row.content_type, slug: row.slug, title: row.title, boxes: row.boxes, panels: row.panels };
 }
@@ -96,7 +116,9 @@ export { CeraDatabaseError };
 /** The reserved key that carries private boxes to the database (see the cera_private_boxes migration). */
 const PRIVATE_KEY = '$private';
 
-function forRpc(contentType: AnyContentType, page: StoredPage) {
+function forRpc(contentType: AnyContentType, stored: StoredPage, site?: string) {
+  // A new page is created on this site; an existing one must be on it.
+  const page = { ...stored, ...(site && { siteId: site }) };
   const names: readonly string[] = contentType.privateBoxes ?? [];
   if (names.length === 0) return { ...page, slugScope: contentType.slugScope ?? contentType.name };
   const boxes: Record<string, unknown> = {};
@@ -138,15 +160,12 @@ export async function getPublishedPage<Type extends AnyContentType>(
   client: SupabaseClient,
   contentType: Type,
   slug: string,
-  options: Omit<ReadOptions, 'status'> = {},
+  { site, ...options }: PageReadOptions = {},
 ): Promise<ReadResult<PageOf<Type>> | null> {
-  const { data, error } = await client
-    .from('cera_page_revisions')
-    .select(`page_id, ${PAGE_COLUMNS}`)
-    .eq('content_type', contentType.name)
-    .eq('slug', slug)
-    .eq('is_published', true)
-    .maybeSingle();
+  const { data, error } = await onSite(
+    client.from('cera_page_revisions').select(`page_id, ${PAGE_COLUMNS}`).eq('content_type', contentType.name).eq('slug', slug).eq('is_published', true),
+    site,
+  ).maybeSingle();
   if (error) fail(error);
   if (!data) return null;
   const row = data as PageRow & { page_id: string };
@@ -158,14 +177,9 @@ export async function getDraftPage<Type extends AnyContentType>(
   client: SupabaseClient,
   contentType: Type,
   slug: string,
-  options: Omit<ReadOptions, 'status'> = {},
+  { site, ...options }: PageReadOptions = {},
 ): Promise<ReadResult<PageOf<Type>> | null> {
-  const { data, error } = await client
-    .from('cera_pages')
-    .select(`id, ${PAGE_COLUMNS}`)
-    .eq('content_type', contentType.name)
-    .eq('slug', slug)
-    .maybeSingle();
+  const { data, error } = await onSite(client.from('cera_pages').select(`id, ${PAGE_COLUMNS}`).eq('content_type', contentType.name).eq('slug', slug), site).maybeSingle();
   if (error) fail(error);
   if (!data) return null;
   const row = data as PageRow & { id: string };
@@ -184,14 +198,17 @@ export async function findPublishedPage<const Types extends readonly AnyContentT
   client: SupabaseClient,
   contentTypes: Types,
   slug: string,
-  options: Omit<ReadOptions, 'status'> = {},
+  { site, ...options }: PageReadOptions = {},
 ): Promise<FoundPage<Types[number]> | null> {
-  const { data, error } = await client
-    .from('cera_page_revisions')
-    .select(`page_id, ${PAGE_COLUMNS}`)
-    .in('content_type', contentTypes.map((type) => type.name))
-    .eq('slug', slug)
-    .eq('is_published', true)
+  const { data, error } = await onSite(
+    client
+      .from('cera_page_revisions')
+      .select(`page_id, ${PAGE_COLUMNS}`)
+      .in('content_type', contentTypes.map((type) => type.name))
+      .eq('slug', slug)
+      .eq('is_published', true),
+    site,
+  )
     .limit(1)
     .maybeSingle();
   if (error) fail(error);
@@ -206,13 +223,16 @@ export async function findDraftPage<const Types extends readonly AnyContentType[
   client: SupabaseClient,
   contentTypes: Types,
   slug: string,
-  options: Omit<ReadOptions, 'status'> = {},
+  { site, ...options }: PageReadOptions = {},
 ): Promise<FoundPage<Types[number]> | null> {
-  const { data, error } = await client
-    .from('cera_pages')
-    .select(`id, ${PAGE_COLUMNS}`)
-    .in('content_type', contentTypes.map((type) => type.name))
-    .eq('slug', slug)
+  const { data, error } = await onSite(
+    client
+      .from('cera_pages')
+      .select(`id, ${PAGE_COLUMNS}`)
+      .in('content_type', contentTypes.map((type) => type.name))
+      .eq('slug', slug),
+    site,
+  )
     .limit(1)
     .maybeSingle();
   if (error) fail(error);
@@ -233,9 +253,9 @@ export async function getRevisionPage<const Types extends readonly AnyContentTyp
   contentTypes: Types,
   pageId: string,
   version: number,
-  options: Omit<ReadOptions, 'status'> = {},
+  { site, ...options }: PageReadOptions = {},
 ): Promise<FoundPage<Types[number]> | null> {
-  const { data, error } = await client.from('cera_page_revisions').select(PAGE_COLUMNS).eq('page_id', pageId).eq('page_version', version).maybeSingle();
+  const { data, error } = await onSite(client.from('cera_page_revisions').select(PAGE_COLUMNS).eq('page_id', pageId).eq('page_version', version), site).maybeSingle();
   if (error) fail(error);
   const row = data as PageRow | null;
   const contentType = row && contentTypes.find((candidate) => candidate.name === row.content_type);
@@ -269,13 +289,11 @@ export interface PageSchedule {
  * The working copy for the admin. Deliberately *not* run through `readPage`:
  * the editor must receive everything, so a save can't drop what it never saw.
  */
-export async function getPageForEditing(client: SupabaseClient, contentType: AnyContentType, id: string): Promise<EditablePage | null> {
-  const { data, error } = await client
-    .from('cera_pages')
-    .select(`id, version, updated_at, private_boxes, ${PAGE_COLUMNS}`)
-    .eq('content_type', contentType.name)
-    .eq('id', id)
-    .maybeSingle();
+export async function getPageForEditing(client: SupabaseClient, contentType: AnyContentType, id: string, options: { site?: string } = {}): Promise<EditablePage | null> {
+  const { data, error } = await onSite(
+    client.from('cera_pages').select(`id, version, updated_at, private_boxes, ${PAGE_COLUMNS}`).eq('content_type', contentType.name).eq('id', id),
+    options.site,
+  ).maybeSingle();
   if (error) fail(error);
   if (!data) return null;
   // The editor edits private boxes like the rest.
@@ -314,17 +332,18 @@ export async function getPageForEditing(client: SupabaseClient, contentType: Any
  *   Needs a client that can read them (a staff user, or the secret key on the
  *   server behind draft mode).
  *
- * Pages whose content type isn't in `contentTypes` are skipped.
+ * Pages whose content type isn't in `contentTypes` are skipped, and with
+ * `site`, so are pages of other sites.
  */
-export function createPageResolver(client: SupabaseClient, contentTypes: readonly AnyContentType[], options: { draft: boolean }): PageResolver {
+export function createPageResolver(client: SupabaseClient, contentTypes: readonly AnyContentType[], options: { draft: boolean; site?: string }): PageResolver {
   const byName = new Map(contentTypes.map((contentType) => [contentType.name as string, contentType]));
   return {
     async byIds(ids) {
       const wanted = [...new Set(ids)].filter((id) => UUID.test(id));
       if (wanted.length === 0) return [];
       const { data, error } = options.draft
-        ? await client.from('cera_pages').select(`id, ${PAGE_COLUMNS}`).in('id', wanted)
-        : await client.from('cera_page_revisions').select(`page_id, ${PAGE_COLUMNS}`).in('page_id', wanted).eq('is_published', true);
+        ? await onSite(client.from('cera_pages').select(`id, ${PAGE_COLUMNS}`).in('id', wanted), options.site)
+        : await onSite(client.from('cera_page_revisions').select(`page_id, ${PAGE_COLUMNS}`).in('page_id', wanted).eq('is_published', true), options.site);
       if (error) fail(error);
 
       const found = new Map<string, LinkedPage>();
@@ -391,8 +410,8 @@ type SummaryRow = {
 };
 
 /** Working copies for the admin's page list, sorted by title. Staff client (row-level security). */
-export async function listPages(client: SupabaseClient, options: { contentType?: string } = {}): Promise<PageSummary[]> {
-  const { data, error } = await client.rpc('cera_page_summaries', { p_content_type: options.contentType ?? null });
+export async function listPages(client: SupabaseClient, options: { contentType?: string; site?: string } = {}): Promise<PageSummary[]> {
+  const { data, error } = await client.rpc('cera_page_summaries', { p_content_type: options.contentType ?? null, p_site: options.site ?? null });
   if (error) fail(error);
   return ((data as SummaryRow[] | null) ?? [])
     .map((row) => ({
@@ -433,6 +452,8 @@ export interface SaveOptions {
   expectedVersion: number;
   /** The signed-in user, from a verified server-side session. */
   userId: string;
+  /** The site's id: a new page is created there, and an existing page must be on it. Default: the default site, or the page's own. */
+  site?: string;
 }
 
 export type SaveResult =
@@ -491,7 +512,7 @@ export async function savePage<Type extends AnyContentType>(
 
   if (submit) {
     const { data, error } = await client.rpc('cera_submit_page', {
-      p_page: forRpc(contentType, prepared.page),
+      p_page: forRpc(contentType, prepared.page, options.site),
       p_expected_version: options.expectedVersion,
       p_requested_for: publishAt?.toISOString() ?? null,
       p_note: approvalComment(options.note),
@@ -505,13 +526,13 @@ export async function savePage<Type extends AnyContentType>(
 
   const { data, error } = publishAt
     ? await client.rpc('cera_schedule_page', {
-        p_page: forRpc(contentType, prepared.page),
+        p_page: forRpc(contentType, prepared.page, options.site),
         p_expected_version: options.expectedVersion,
         p_publish_at: publishAt.toISOString(),
         p_user: options.userId,
       })
     : await client.rpc('cera_save_page', {
-        p_page: forRpc(contentType, prepared.page),
+        p_page: forRpc(contentType, prepared.page, options.site),
         p_expected_version: options.expectedVersion,
         p_publish: options.mode === 'publish',
         p_user: options.userId,
@@ -707,14 +728,12 @@ export async function restoreRevision<Type extends AnyContentType>(
   contentType: Type,
   pageId: string,
   version: number,
-  options: { expectedVersion: number; userId: string },
+  options: { expectedVersion: number; userId: string; site?: string },
 ): Promise<SaveResult> {
-  const { data: row, error: readError } = await client
-    .from('cera_page_revisions')
-    .select(`private_boxes, ${PAGE_COLUMNS}`)
-    .eq('page_id', pageId)
-    .eq('page_version', version)
-    .maybeSingle();
+  const { data: row, error: readError } = await onSite(
+    client.from('cera_page_revisions').select(`private_boxes, ${PAGE_COLUMNS}`).eq('page_id', pageId).eq('page_version', version),
+    options.site,
+  ).maybeSingle();
   if (readError) fail(readError);
   if (!row || (row as PageRow).content_type !== contentType.name) {
     return { ok: false, reason: 'not-found', message: `This page has no version ${version}.`, issues: [] };
@@ -724,7 +743,7 @@ export async function restoreRevision<Type extends AnyContentType>(
   if (!prepared.ok) return { ok: false, reason: 'invalid', issues: prepared.issues };
 
   const { data, error } = await client.rpc('cera_restore_revision', {
-    p_page: forRpc(contentType, prepared.page),
+    p_page: forRpc(contentType, prepared.page, options.site),
     p_from: version,
     p_expected_version: options.expectedVersion,
     p_user: options.userId,

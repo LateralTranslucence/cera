@@ -98,7 +98,7 @@ export function searchedTypes(settings: Pick<SearchSettings, 'types'>, contentTy
 export function createSearchResolver(
   client: SupabaseClient,
   contentTypes: readonly AnyContentType[],
-  options: { draft: boolean; endpoint?: string; mediaUrl?: (ref: MediaRef) => string },
+  options: { draft: boolean; endpoint?: string; mediaUrl?: (ref: MediaRef) => string; /** The site's id: only its pages are searched. */ site?: string },
 ): SearchResolver {
   const toUrl = options.mediaUrl ?? defaultMediaUrl;
   const byName = new Map(contentTypes.map((contentType) => [contentType.name as string, contentType]));
@@ -114,9 +114,10 @@ export function createSearchResolver(
 
   async function readEntries(types: readonly string[]): Promise<Entry[]> {
     if (types.length === 0) return [];
-    const { data, error } = options.draft
-      ? await client.from('cera_pages').select('id, content_type, slug, title, boxes, panels, updated_at').in('content_type', types)
-      : await client.from('cera_page_revisions').select('page_id, content_type, slug, title, boxes, panels, created_at').in('content_type', types).eq('is_published', true);
+    const every = options.draft
+      ? client.from('cera_pages').select('id, content_type, slug, title, boxes, panels, updated_at').in('content_type', types)
+      : client.from('cera_page_revisions').select('page_id, content_type, slug, title, boxes, panels, created_at').in('content_type', types).eq('is_published', true);
+    const { data, error } = await (options.site ? every.eq('site_id', options.site) : every);
     if (error) fail(error);
     const entries: Entry[] = [];
     for (const row of (data ?? []) as Row[]) {

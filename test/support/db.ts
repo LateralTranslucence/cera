@@ -177,6 +177,19 @@ export function fakeSupabase(
         limit = ` limit ${Number(maxRows)}`;
         return builder;
       },
+      /** insert … on conflict (onConflict) do update, as supabase-js sends it. */
+      async upsert(values: Record<string, unknown>, options: { onConflict: string }) {
+        const names = Object.keys(values);
+        const keys = options.onConflict.split(',').map((name) => name.trim());
+        const updates = names.filter((name) => !keys.includes(name)).map((name) => `${name} = excluded.${name}`);
+        const sql = `insert into public.${table} (${names.join(', ')}) values (${names.map((_, i) => `$${i + 1}`).join(', ')}) on conflict (${keys.join(', ')}) do ${updates.length ? `update set ${updates.join(', ')}` : 'nothing'}`;
+        try {
+          await queryAs(db, role, sql, names.map((name) => values[name]), claims);
+          return { data: null, error: null };
+        } catch (error) {
+          return { data: null, error: toError(error) };
+        }
+      },
       maybeSingle: () => run(true),
       then: (resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) => run(false).then(resolve, reject),
     };
@@ -229,6 +242,49 @@ export function fakeSupabase(
   };
 
   return { from, rpc, storage } as unknown as SupabaseClient;
+}
+
+/**
+ * Supabase's auth admin API over the test database's auth.users, as far as
+ * Cera uses it. app_metadata merges on update and a null value drops a key,
+ * as in GoTrue.
+ */
+export function fakeAuthAdmin(db: PGlite) {
+  type Row = { id: string; email: string | null; raw_app_meta_data: Record<string, unknown> };
+  const toUser = (row: Row) => ({ id: row.id, email: row.email ?? undefined, app_metadata: row.raw_app_meta_data, created_at: '2026-11-01T00:00:00Z' });
+  const passwords = new Map<string, string>();
+  const admin = {
+    async listUsers({ page = 1, perPage = 50 }: { page?: number; perPage?: number } = {}) {
+      const { rows } = await db.query<Row>('select id, email, raw_app_meta_data from auth.users order by email, id limit $1 offset $2', [perPage, (page - 1) * perPage]);
+      return { data: { users: rows.map(toUser) }, error: null };
+    },
+    async getUserById(id: string) {
+      const { rows } = await db.query<Row>('select id, email, raw_app_meta_data from auth.users where id::text = $1', [id]);
+      return rows[0] ? { data: { user: toUser(rows[0]) }, error: null } : { data: { user: null }, error: { message: 'User not found', code: 'user_not_found' } };
+    },
+    async createUser(attributes: { email: string; password: string; email_confirm: boolean; app_metadata?: Record<string, unknown> }) {
+      const taken = await db.query('select 1 from auth.users where lower(email) = lower($1)', [attributes.email]);
+      if (taken.rows.length) return { data: { user: null }, error: { message: 'A user with this email address has already been registered', code: 'email_exists' } };
+      const row: Row = { id: crypto.randomUUID(), email: attributes.email, raw_app_meta_data: { provider: 'email', ...attributes.app_metadata } };
+      await db.query('insert into auth.users (id, email, raw_app_meta_data) values ($1, $2, $3)', [row.id, row.email, row.raw_app_meta_data]);
+      passwords.set(row.id, attributes.password);
+      return { data: { user: toUser(row) }, error: null };
+    },
+    async updateUserById(id: string, attributes: { app_metadata?: Record<string, unknown> }) {
+      const found = await admin.getUserById(id);
+      if (!found.data.user) return found;
+      const metadata = Object.fromEntries(Object.entries({ ...found.data.user.app_metadata, ...attributes.app_metadata }).filter(([, value]) => value !== null));
+      await db.query('update auth.users set raw_app_meta_data = $2 where id = $1', [id, metadata]);
+      return admin.getUserById(id);
+    },
+  };
+  return { admin, passwords };
+}
+
+/** The secret-key client with the auth admin API (what people management takes), and the passwords it set. */
+export function fakeServer(db: PGlite): SupabaseClient & { passwords: Map<string, string> } {
+  const { admin, passwords } = fakeAuthAdmin(db);
+  return Object.assign(fakeSupabase(db, 'service_role'), { auth: { admin }, passwords }) as unknown as SupabaseClient & { passwords: Map<string, string> };
 }
 
 /** An object in the fake cera-media bucket. */

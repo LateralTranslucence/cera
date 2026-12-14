@@ -136,7 +136,7 @@ export function createAdminScreens(options: AdminScreensOptions) {
     const types = visibleTo(staff);
     // Read as the signed-in user, like the screens they link to.
     const [lists, extras] = await Promise.all([
-      Promise.all(types.map((contentType) => listPages(staff.client, { contentType: contentType.name }))),
+      Promise.all(types.map((contentType) => listPages(staff.client, { contentType: contentType.name, site: staff.site }))),
       options.items?.(staff) ?? [],
     ]);
 
@@ -207,7 +207,7 @@ export function createAdminScreens(options: AdminScreensOptions) {
   async function ListScreen({ path, error, deleted }: { path: string; error?: string; deleted?: string }) {
     const contentType = typeAt(path);
     const staff = await requireStaff(listRole(contentType));
-    const pages = await listPages(staff.client, { contentType: contentType.name });
+    const pages = await listPages(staff.client, { contentType: contentType.name, site: staff.site });
     // Icons show themselves: the cleaned SVG of each working copy.
     const previews =
       contentType.name === iconType.name
@@ -216,7 +216,7 @@ export function createAdminScreens(options: AdminScreensOptions) {
     // A form's submissions are personal data: editors and admins only.
     const submissions =
       contentType.name === formType.name && roleAtLeast(staff.role, 'editor')
-        ? { counts: Object.fromEntries([...(await submissionCounts(staff.client))].map(([id, count]) => [id, count.total])), href: submissionsHref }
+        ? { counts: Object.fromEntries([...(await submissionCounts(staff.client, { site: staff.site }))].map(([id, count]) => [id, count.total])), href: submissionsHref }
         : undefined;
     const item = contentType.editor?.itemNoun ?? 'panel';
 
@@ -262,7 +262,7 @@ export function createAdminScreens(options: AdminScreensOptions) {
     const staff = await requireStaff('author');
     // Types limited to other roles (editRoles): back to their list.
     if (!canEditContentType(staff.role, contentType)) redirect(`${listHref(contentType)}?error=forbidden`);
-    const { settings } = await getApprovalSettings(staff.client);
+    const { settings } = await getApprovalSettings(staff.client, { site: staff.site });
     const page: StoredPage = { id: crypto.randomUUID(), contentType: contentType.name, slug: '', title: '', boxes: {}, panels: [] };
     return (
       <Shell staff={staff} active={path}>
@@ -277,9 +277,9 @@ export function createAdminScreens(options: AdminScreensOptions) {
     const staff = await requireStaff(listRole(contentType));
     if (!UUID.test(id)) notFound();
     // Read as the signed-in user: row-level security decides what they can see.
-    const editable = await getPageForEditing(staff.client, contentType, id);
+    const editable = await getPageForEditing(staff.client, contentType, id, { site: staff.site });
     if (!editable) notFound();
-    const [{ settings }, approval] = await Promise.all([getApprovalSettings(staff.client), getPageApproval(staff.client, id)]);
+    const [{ settings }, approval] = await Promise.all([getApprovalSettings(staff.client, { site: staff.site }), getPageApproval(staff.client, id)]);
     return (
       <Shell staff={staff} active={path} currentPageId={id}>
         <Editor
@@ -301,7 +301,7 @@ export function createAdminScreens(options: AdminScreensOptions) {
   /** Every request waiting for approval, those this person can decide first. */
   async function ApprovalsScreen() {
     const staff = await requireStaff();
-    const [{ settings }, requests] = await Promise.all([getApprovalSettings(staff.client), pendingApprovals(staff.client)]);
+    const [{ settings }, requests] = await Promise.all([getApprovalSettings(staff.client, { site: staff.site }), pendingApprovals(staff.client, { site: staff.site })]);
     const items = requests.flatMap((request) => {
       const contentType = options.contentTypes.find((candidate) => candidate.name === request.contentType);
       if (!contentType || !roleAtLeast(staff.role, listRole(contentType))) return [];
@@ -341,7 +341,7 @@ export function createAdminScreens(options: AdminScreensOptions) {
    * everywhere and nothing waits. Its count is what this person can decide.
    */
   async function approvalsItem(staff: Staff): Promise<AdminItem[]> {
-    const [{ settings }, requests] = await Promise.all([getApprovalSettings(staff.client), pendingApprovals(staff.client)]);
+    const [{ settings }, requests] = await Promise.all([getApprovalSettings(staff.client, { site: staff.site }), pendingApprovals(staff.client, { site: staff.site })]);
     if (requests.length === 0 && !usesApproval(settings)) return [];
     const count = requests.filter((request) => {
       const contentType = options.contentTypes.find((candidate) => candidate.name === request.contentType);
@@ -355,7 +355,7 @@ export function createAdminScreens(options: AdminScreensOptions) {
   /** The site's settings (admins only): approval workflows. `users` (listCeraUsers) lets it point out workflows nobody could finish. */
   async function SettingsScreen({ save, users }: { save: ApprovalSettingsFormProps['onSave']; users?: CeraUser[] }) {
     const staff = await requireStaff('admin');
-    const { settings, version } = await getApprovalSettings(staff.client);
+    const { settings, version } = await getApprovalSettings(staff.client, { site: staff.site });
     return (
       <Shell staff={staff} active="settings">
         <div className="cera-screen">

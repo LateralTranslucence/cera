@@ -74,7 +74,8 @@ const io: Io = {
   wait: (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
   async createAdmin(env, email) {
     const service = createClient(env.url, env.secretKey, { auth: { persistSession: false, autoRefreshToken: false } });
-    const result = await createCeraUser(service, { email, role: 'admin' });
+    // The install's first account: an admin of the default site and of every site added later.
+    const result = await createCeraUser(service, { email, role: 'admin' }, { networkAdmin: true });
     return result.ok ? { ok: true, password: result.password } : { ok: false, message: result.message };
   },
 };

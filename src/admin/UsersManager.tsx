@@ -16,7 +16,8 @@ export interface UsersManagerProps {
   users: CeraUser[];
   /** The signed-in admin; their own role can't be changed here. */
   currentUserId: string;
-  onCreate: (input: { email: string; role: CeraRole }) => Promise<Result<{ user: CeraUser; password: string }>>;
+  /** `password`: a new account's temporary one. Without it, the person had an account already and keeps their password. */
+  onCreate: (input: { email: string; role: CeraRole }) => Promise<Result<{ user: CeraUser; password?: string }>>;
   onSetRole: (input: { userId: string; role: CeraRole | null }) => Promise<Result<{ user: CeraUser }>>;
   /** Called after a change, e.g. to refresh the server-rendered list. */
   onChanged?: () => void;
@@ -33,7 +34,7 @@ const withArticle = (role: CeraRole) => `${/^[aeiou]/.test(role) ? 'an' : 'a'} $
 export function UsersManager({ users: initial, currentUserId, onCreate, onSetRole, onChanged }: UsersManagerProps) {
   const [users, setUsers] = useState(initial);
   const [status, setStatus] = useState<Status>(null);
-  const [created, setCreated] = useState<{ email: string; role: CeraRole; password: string } | null>(null);
+  const [created, setCreated] = useState<{ email: string; role: CeraRole; password?: string } | null>(null);
   const [pending, startTransition] = useTransition();
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<CeraRole>('editor');
@@ -106,16 +107,24 @@ export function UsersManager({ users: initial, currentUserId, onCreate, onSetRol
         </form>
         {created && (
           <div className="cera-status cera-status--success cera-users__created" role="status">
-            <p>
-              Added <strong>{created.email}</strong> as {withArticle(created.role)}. Their temporary password:
-            </p>
-            <p className="cera-users__password">
-              <code>{created.password}</code>
-              <button type="button" className="cera-button cera-button--small" onClick={() => void navigator.clipboard?.writeText(created.password)}>
-                Copy
-              </button>
-            </p>
-            <p>Send it to them privately. They sign in at this admin and change it under Account. It won’t be shown again.</p>
+            {created.password ? (
+              <>
+                <p>
+                  Added <strong>{created.email}</strong> as {withArticle(created.role)}. Their temporary password:
+                </p>
+                <p className="cera-users__password">
+                  <code>{created.password}</code>
+                  <button type="button" className="cera-button cera-button--small" onClick={() => void navigator.clipboard?.writeText(created.password ?? '')}>
+                    Copy
+                  </button>
+                </p>
+                <p>Send it to them privately. They sign in at this admin and change it under Account. It won’t be shown again.</p>
+              </>
+            ) : (
+              <p>
+                Added <strong>{created.email}</strong> as {withArticle(created.role)}. They already have an account, and sign in with the password they have.
+              </p>
+            )}
           </div>
         )}
       </section>
@@ -171,7 +180,9 @@ function UserTable({
                 {self && <span className="cera-badge">You</span>}
               </td>
               <td>
-                {self ? (
+                {user.networkAdmin ? (
+                  'Admin of every site'
+                ) : self ? (
                   roleName(user.role!)
                 ) : (
                   <select

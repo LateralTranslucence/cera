@@ -17,6 +17,11 @@
  *
  * Check the user's role before step 1 too (the example site's actions use
  * requireStaff('editor')).
+ *
+ * Each site has its own library. Name the site (`site`: its id) when
+ * uploading and listing; without it, the default site is meant. `folder`
+ * keeps a site's files together in the bucket (createCera uses
+ * `sites/<site key>`); the default site's files have none.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
@@ -53,11 +58,12 @@ function tooLarge(kind: MediaKind, size: number): string | null {
 const TYPE_LIST = 'JPEG, PNG, WebP, GIF, AVIF, MP4 or WebM';
 
 /**
- * The object path for an upload: `2026/11/1a2b3c4d-sunset-over-mars.jpg`. The
- * extension comes from the checked type, never from the file name, and the
- * random part keeps names unique (uploads are never overwritten).
+ * The object path for an upload: `2026/11/1a2b3c4d-sunset-over-mars.jpg`, or
+ * under `folder` when one is given (`sites/shop/2026/11/…`). The extension
+ * comes from the checked type, never from the file name, and the random part
+ * keeps names unique (uploads are never overwritten).
  */
-export function mediaPathFor(name: string, type: keyof typeof MEDIA_TYPES, now = new Date()): string {
+export function mediaPathFor(name: string, type: keyof typeof MEDIA_TYPES, now = new Date(), folder = ''): string {
   // Only the file name: browsers send no folders, but other clients might.
   const stem = (name.split(/[\\/]/).pop() ?? '').replace(/\.[^.]*$/, '');
   const slug =
@@ -71,11 +77,13 @@ export function mediaPathFor(name: string, type: keyof typeof MEDIA_TYPES, now =
       .replace(/-+$/, '') || 'file';
   const month = String(now.getUTCMonth() + 1).padStart(2, '0');
   const id = crypto.randomUUID().replace(/-/g, '').slice(0, 8);
-  return `${now.getUTCFullYear()}/${month}/${id}-${slug}.${MEDIA_TYPES[type].ext}`;
+  const inFolder = folder.replace(/^\/+|\/+$/g, '');
+  if (inFolder && (!PATH.test(inFolder) || inFolder.includes('..'))) throw new Error(`Cera: "${folder}" can't be a media folder (lowercase letters, digits, "-", "_", "." and "/").`);
+  return `${inFolder ? `${inFolder}/` : ''}${now.getUTCFullYear()}/${month}/${id}-${slug}.${MEDIA_TYPES[type].ext}`;
 }
 
 /** Step 1. `service` must use the secret key: browsers can't create upload URLs. */
-export async function prepareMediaUpload(service: SupabaseClient, request: MediaUploadRequest): Promise<MediaUploadPrepared> {
+export async function prepareMediaUpload(service: SupabaseClient, request: MediaUploadRequest, options: { folder?: string } = {}): Promise<MediaUploadPrepared> {
   const type = String(request?.type ?? '');
   const size = Number(request?.size);
   if (!isMediaMimeType(type)) return { ok: false, message: `That file type can’t be uploaded. Use ${TYPE_LIST}.` };
@@ -83,7 +91,7 @@ export async function prepareMediaUpload(service: SupabaseClient, request: Media
   const big = tooLarge(MEDIA_TYPES[type].kind, size);
   if (big) return { ok: false, message: big };
 
-  const path = mediaPathFor(String(request.name ?? ''), type);
+  const path = mediaPathFor(String(request.name ?? ''), type, new Date(), options.folder);
   const { data, error } = await service.storage.from(MEDIA_BUCKET).createSignedUploadUrl(path);
   if (error || !data) fail(error ?? { message: 'No upload URL returned.' });
   return { ok: true, path: data!.path, signedUrl: data!.signedUrl, token: data!.token };
@@ -96,7 +104,7 @@ const dimension = (value: unknown): number | undefined =>
 export async function finishMediaUpload(
   service: SupabaseClient,
   done: MediaUploadDone,
-  options: { userId: string },
+  options: { userId: string; site?: string },
 ): Promise<MediaUploadResult> {
   const path = String(done?.path ?? '');
   if (!PATH.test(path) || path.includes('..')) return { ok: false, message: 'That upload path isn’t valid.' };
@@ -124,6 +132,7 @@ export async function finishMediaUpload(
       width: dimension(done.width),
       height: dimension(done.height),
       sizeBytes: size,
+      ...(options.site && { siteId: options.site }),
     },
     p_user: options.userId,
   });
@@ -138,15 +147,16 @@ export async function finishMediaUpload(
 const ROW_COLUMNS = 'id, path, kind, mime_type, alt, width, height, size_bytes, created_at';
 
 /**
- * The media library, newest first, a page at a time (`before`: the last
- * file's `createdAt`). Any client can read it (the files are public), but
- * `unused` checks pages, so it needs a staff member's client.
+ * A site's media library, newest first, a page at a time (`before`: the last
+ * file's `createdAt`). Pass a client signed in as one of the site's staff
+ * (row-level security): visitors get nothing, though the files themselves
+ * are public. Without `site`, every library the client may read.
  */
-export async function listMedia(client: SupabaseClient, query: MediaQuery = {}): Promise<MediaItem[]> {
+export async function listMedia(client: SupabaseClient, query: MediaQuery = {}, options: { site?: string } = {}): Promise<MediaItem[]> {
   const limit = Math.min(Math.max(Math.trunc(query.limit ?? 60), 1), 200);
   const before = query.before && !Number.isNaN(Date.parse(query.before)) ? new Date(query.before).toISOString() : undefined;
   if (query.unused) {
-    const { data, error } = await client.rpc('cera_unused_media', { p_limit: 200, p_before: before ?? null });
+    const { data, error } = await client.rpc('cera_unused_media', { p_limit: 200, p_before: before ?? null, p_site: options.site ?? null });
     if (error) fail(error);
     const search = (query.search ?? '').trim().toLowerCase();
     return ((data as Array<Record<string, unknown>> | null) ?? [])
@@ -156,6 +166,7 @@ export async function listMedia(client: SupabaseClient, query: MediaQuery = {}):
       .slice(0, limit);
   }
   let request = client.from('cera_media').select(ROW_COLUMNS);
+  if (options.site) request = request.eq('site_id', options.site);
   if (before) request = request.lt('created_at', before);
   if (query.kinds?.length) request = request.in('kind', query.kinds);
   const search = (query.search ?? '').trim().toLowerCase();

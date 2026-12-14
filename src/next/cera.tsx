@@ -293,14 +293,13 @@ export function createCera<const Types extends readonly AnyContentType[]>(option
 
   async function People() {
     const staff = await requireStaff('admin');
-    const users = await listCeraUsers(serviceClient());
+    const users = await listCeraUsers(serviceClient(), { site: staff.site });
     return (
       <Shell staff={staff} active="people">
         <div className="cera-screen">
           <Head section="Site" title="People" />
           <p className="cera-note">
-            Admins add people and set roles. A role change applies to saving and publishing at once; someone already signed in may still see their old view of the admin
-            until they sign in again (at most an hour).
+            Admins add people and set roles. A role change applies at once.
           </p>
           <Client screen="users" users={users} currentUserId={staff.user.id} {...places} />
         </div>
@@ -310,7 +309,7 @@ export function createCera<const Types extends readonly AnyContentType[]>(option
 
   async function Settings() {
     const staff = await requireStaff('admin');
-    const [{ settings, version }, users] = await Promise.all([getApprovalSettings(staff.client), listCeraUsers(serviceClient())]);
+    const [{ settings, version }, users] = await Promise.all([getApprovalSettings(staff.client, { site: staff.site }), listCeraUsers(serviceClient(), { site: staff.site, members: true })]);
     return (
       <Shell staff={staff} active="settings">
         <div className="cera-screen">
@@ -348,9 +347,9 @@ export function createCera<const Types extends readonly AnyContentType[]>(option
     const formId = searchParams.form && UUID.test(searchParams.form) ? searchParams.form : undefined;
     const before = searchParams.before && !Number.isNaN(Date.parse(searchParams.before)) ? searchParams.before : undefined;
     const [forms, submissions] = await Promise.all([
-      listPages(staff.client, { contentType: formType.name }),
+      listPages(staff.client, { contentType: formType.name, site: staff.site }),
       // One extra, to know whether there are older ones.
-      listSubmissions(staff.client, { formId, before, limit: SUBMISSIONS_BATCH + 1 }),
+      listSubmissions(staff.client, { formId, before, limit: SUBMISSIONS_BATCH + 1, site: staff.site }),
     ]);
     const shown = submissions.slice(0, SUBMISSIONS_BATCH);
     const query = (extra: Record<string, string | undefined>) => {

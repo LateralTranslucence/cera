@@ -16,7 +16,7 @@
 import { randomBytes } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import type { StoredPage } from '@lateraltranslucence/cera';
-import { getPageForEditing, savePage } from '@lateraltranslucence/cera/supabase';
+import { getPageForEditing, putCeraMember, savePage } from '@lateraltranslucence/cera/supabase';
 import { menuType } from '@lateraltranslucence/cera/menus';
 import { landingPage } from '../cera/index.ts';
 
@@ -34,21 +34,30 @@ async function passwordWorks(email: string, password: string): Promise<boolean> 
 }
 
 /**
- * Creates the user, or makes sure its role (and, if given, password) match.
- * The password is only reset when it no longer works: resetting it signs the
- * user out everywhere, which re-running the seed shouldn't do.
+ * Creates the user, or makes sure its role on the default site (and, if
+ * given, password) match. An admin made here is a network admin: an admin of
+ * every site in the install. The password is only reset when it no longer
+ * works: resetting it signs the user out everywhere, which re-running the
+ * seed shouldn't do.
  */
 async function ensureUser(email: string, password: string, role: 'admin' | 'editor', keepPassword = false): Promise<string> {
+  const id = await ensureAccount(email, password, role === 'admin', keepPassword);
+  await putCeraMember(admin, { userId: id, role });
+  return id;
+}
+
+async function ensureAccount(email: string, password: string, networkAdmin: boolean, keepPassword: boolean): Promise<string> {
+  const app_metadata = networkAdmin ? { cera_network_admin: true } : {};
   const { data, error } = await admin.auth.admin.listUsers({ perPage: 1000 });
   if (error) throw error;
   const existing = data.users.find((user) => user.email === email);
   if (existing) {
     const reset = !keepPassword && !(await passwordWorks(email, password));
-    const updated = await admin.auth.admin.updateUserById(existing.id, { app_metadata: { cera_role: role }, ...(reset && { password }) });
+    const updated = await admin.auth.admin.updateUserById(existing.id, { app_metadata, ...(reset && { password }) });
     if (updated.error) throw updated.error;
     return existing.id;
   }
-  const created = await admin.auth.admin.createUser({ email, password, email_confirm: true, app_metadata: { cera_role: role } });
+  const created = await admin.auth.admin.createUser({ email, password, email_confirm: true, app_metadata });
   if (created.error) throw created.error;
   return created.data.user.id;
 }

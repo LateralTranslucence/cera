@@ -22,7 +22,8 @@ type AdminPage = PageOf<typeof adminPage>;
  * by Menu Position, then name.
  */
 export async function readableAdminPages(staff: Staff, contentType: AnyContentType): Promise<AdminPage[]> {
-  const { data, error } = await staff.client.from('cera_pages').select('id, slug, title, boxes').eq('content_type', contentType.name);
+  const every = staff.client.from('cera_pages').select('id, slug, title, boxes').eq('content_type', contentType.name);
+  const { data, error } = await (staff.site ? every.eq('site_id', staff.site) : every);
   if (error) throw error;
   const pages = ((data ?? []) as Array<Pick<StoredPage, 'id' | 'slug' | 'title' | 'boxes'>>).map(
     (row) => readPage(contentType, { ...row, contentType: contentType.name, panels: [] }, { status: 'draft' }).page as AdminPage,

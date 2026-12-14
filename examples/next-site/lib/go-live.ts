@@ -27,7 +27,8 @@ export interface Io {
   /** Waits, between checks on a project being set up. */
   wait(milliseconds: number): Promise<void>;
   /** Creates the admin account with the project's secret key. */
-  createAdmin(env: { url: string; secretKey: string }, email: string): Promise<{ ok: true; password: string } | { ok: false; message: string }>;
+  /** `password`: the new account's temporary one; none when the email had an account already. */
+  createAdmin(env: { url: string; secretKey: string }, email: string): Promise<{ ok: true; password?: string } | { ok: false; message: string }>;
 }
 
 export interface GoLiveOptions {
@@ -223,7 +224,11 @@ export async function goLive(options: GoLiveOptions, io: Io): Promise<boolean> {
       if (admin.ok) {
         env.set('CERA_ADMIN_EMAIL', email);
         save();
-        io.say(`   Made ${email} an admin. Temporary password, shown once: ${admin.password}\n   Change it under Account after signing in.`);
+        io.say(
+          admin.password
+            ? `   Made ${email} an admin. Temporary password, shown once: ${admin.password}\n   Change it under Account after signing in.`
+            : `   Made ${email} an admin. The account existed already and keeps its password.`,
+        );
       } else io.say(`   ${admin.message}`);
     } else if (email) io.say(`   would make ${email} an admin, with a temporary password shown once`);
   }
