@@ -41,7 +41,7 @@ import { approvalRights, pageRights, type ApprovalRights, type ApprovalSettings,
 import { CERA_ROLES, canEditContentType, roleAtLeast, type CeraRole, type CeraUser } from '../roles.ts';
 import { ApprovalList } from '../admin/ApprovalList.tsx';
 import { ApprovalSettingsForm, type ApprovalSettingsFormProps } from '../admin/ApprovalSettingsForm.tsx';
-import { AdminSidebar, type NavItem, type NavSection } from '../admin/AdminSidebar.tsx';
+import { AdminSidebar, type NavItem, type NavSection, type SidebarSite } from '../admin/AdminSidebar.tsx';
 import { ContentList } from '../admin/ContentList.tsx';
 import { Icon, type IconName } from '../admin/icons.tsx';
 import { formType } from '../forms/form-type.ts';
@@ -97,6 +97,11 @@ export interface AdminScreensOptions {
   basePath?: string;
   /** The user menu's links. Default: Account, and View site. */
   userLinks?: Array<{ label: string; href: string; icon: IconName }>;
+  /**
+   * In an install with several sites: this site's name and the person's
+   * other sites, for the sidebar's switcher, and where "View site" leads.
+   */
+  site?: (staff: Staff) => Promise<SidebarSite & { viewHref?: string }>;
   /** Where a form's submissions are listed, given its ID. Default `<basePath>/submissions?form=<id>`. */
   submissionsHref?: string;
 }
@@ -135,10 +140,12 @@ export function createAdminScreens(options: AdminScreensOptions) {
   async function Shell({ staff, active, currentPageId, children }: ShellProps) {
     const types = visibleTo(staff);
     // Read as the signed-in user, like the screens they link to.
-    const [lists, extras] = await Promise.all([
+    const [lists, extras, site] = await Promise.all([
       Promise.all(types.map((contentType) => listPages(staff.client, { contentType: contentType.name, site: staff.site }))),
       options.items?.(staff) ?? [],
+      options.site?.(staff),
     ]);
+    const { viewHref, ...switcher } = site ?? {};
 
     type Entry = { key: string; section: string; item: NavItem; before?: string; after?: string };
     const entries: Entry[] = types.map((contentType, index) => {
@@ -183,11 +190,12 @@ export function createAdminScreens(options: AdminScreensOptions) {
       <div className="cera-app">
         <AdminSidebar
           homeHref={basePath}
+          {...(site && { site: switcher as SidebarSite })}
           sections={sections}
           user={{ name: staff.user.email ?? 'Signed in', role: ROLE_NAMES[staff.role] }}
           userLinks={options.userLinks ?? [
             { label: 'Account', href: `${basePath}/account`, icon: 'account' },
-            { label: 'View site', href: '/', icon: 'site' },
+            { label: 'View site', href: viewHref ?? '/', icon: 'site' },
           ]}
           signOut={options.signOut}
         />
@@ -211,7 +219,7 @@ export function createAdminScreens(options: AdminScreensOptions) {
     // Icons show themselves: the cleaned SVG of each working copy.
     const previews =
       contentType.name === iconType.name
-        ? Object.fromEntries((await supabaseIcons(staff.client, { draft: true }).get(pages.map((page) => page.id))).map((glyph) => [glyph.value.slice('custom:'.length), glyph.svg]))
+        ? Object.fromEntries((await supabaseIcons(staff.client, { draft: true, site: staff.site }).get(pages.map((page) => page.id))).map((glyph) => [glyph.value.slice('custom:'.length), glyph.svg]))
         : undefined;
     // A form's submissions are personal data: editors and admins only.
     const submissions =

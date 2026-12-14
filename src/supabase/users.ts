@@ -57,7 +57,8 @@ const toCeraUser = (user: User, role: CeraRole | null): CeraUser => ({
   lastSignInAt: user.last_sign_in_at ?? undefined,
 });
 
-async function everyAccount(service: SupabaseClient): Promise<User[]> {
+/** Every account in the install (Supabase lists them a page at a time). */
+export async function everyAccount(service: SupabaseClient): Promise<User[]> {
   const users: User[] = [];
   for (let page = 1; ; page++) {
     const { data, error } = await service.auth.admin.listUsers({ page, perPage: 1000 });

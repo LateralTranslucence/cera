@@ -28,6 +28,7 @@ import type { CustomControls } from './fields.tsx';
 import { CeraLockup } from './icons.tsx';
 import { mediaReplacer, mediaUploader } from './media.tsx';
 import { MediaManager } from './MediaManager.tsx';
+import { NetworkManager, type NetworkSite } from './NetworkManager.tsx';
 import { PageEditor } from './PageEditor.tsx';
 import { SubmissionList } from './SubmissionList.tsx';
 import { UsersManager } from './UsersManager.tsx';
@@ -42,6 +43,8 @@ interface Places {
   basePath: string;
   /** Cera's route handlers, e.g. `/api/cera`. */
   apiPath: string;
+  /** In an install with several sites: the key of the one this screen manages (`network` for the Network screen). Its actions run for that site. */
+  site?: string;
 }
 
 /** What the server renders: one screen and its data. */
@@ -53,6 +56,7 @@ export type AdminScreenProps = Places &
     | { screen: 'users'; users: CeraUser[]; currentUserId: string }
     | { screen: 'settings'; settings: ApprovalSettings; version: number; types: ApprovalType[]; people?: Partial<Record<CeraRole, number>> }
     | { screen: 'media'; canEdit: boolean }
+    | { screen: 'network'; sites: NetworkSite[]; admins: Array<{ id: string; email: string }>; currentUserId: string }
     | {
         screen: 'submissions';
         submissions: Submission[];
@@ -68,7 +72,11 @@ export type AdminScreenProps = Places &
 /** What the site's wrapper adds. */
 export interface AdminSiteProps {
   contentTypes: readonly AnyContentType[];
-  /** The site's server action that runs the admin's actions: `(name, ...args) => cera.runAction(name, args)` (see createCera). */
+  /**
+   * The site's server action that runs the admin's actions:
+   * `(name, ...args) => cera.runAction(name, args)` (see createCera). With
+   * several sites the name arrives as `<site>:<name>`, which runAction reads.
+   */
   action: (name: AdminActionName, ...args: any[]) => Promise<unknown>;
   /** The site's background colors, for panels. */
   colors?: OptionsContext['colors'];
@@ -82,7 +90,10 @@ type ClientProps = AdminScreenProps & Omit<AdminSiteProps, 'action'> & { action:
 
 export function AdminClient(site: AdminClientProps) {
   // The site's action runs whichever action it's named (runAction), so each call returns that action's result.
-  const props = site as ClientProps;
+  const run = site.action as (name: string, ...args: unknown[]) => Promise<unknown>;
+  // With several sites, each call names the site it's for; that site's own role check applies.
+  const action = (site.site ? (name: string, ...args: unknown[]) => run(`${site.site}:${name}`, ...args) : run) as AdminAction;
+  const props = { ...site, action } as ClientProps;
   switch (props.screen) {
     case 'editor':
       return <Editor {...props} />;
@@ -104,6 +115,8 @@ export function AdminClient(site: AdminClientProps) {
       );
     case 'media':
       return <Media {...props} />;
+    case 'network':
+      return <Network {...props} run={run} />;
     case 'submissions':
       return <Submissions {...props} />;
   }
@@ -250,6 +263,25 @@ function Users({ users, currentUserId, action }: Extract<ClientProps, { screen: 
       currentUserId={currentUserId}
       onCreate={(input) => action('createUser', input)}
       onSetRole={(input) => action('setUserRole', input)}
+      onChanged={() => router.refresh()}
+    />
+  );
+}
+
+type Outcome = { ok: true } | { ok: false; message: string };
+
+/** The Network screen's actions aren't a site's: they're named `network:<name>` (createCera's runAction). */
+function Network({ sites, admins, currentUserId, run }: Extract<ClientProps, { screen: 'network' }> & { run: (name: string, ...args: unknown[]) => Promise<unknown> }) {
+  const router = useRouter();
+  const network = (name: string, input: unknown) => run(`network:${name}`, input) as Promise<Outcome>;
+  return (
+    <NetworkManager
+      sites={sites}
+      admins={admins}
+      currentUserId={currentUserId}
+      onAddSite={(input) => network('addSite', input)}
+      onSaveSite={(input) => network('saveSite', input)}
+      onSetAdmin={(input) => network('setAdmin', input)}
       onChanged={() => router.refresh()}
     />
   );

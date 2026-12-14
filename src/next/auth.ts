@@ -33,6 +33,8 @@ export interface StaffAuthOptions {
   signInPath?: string;
   /** Where someone without the role a screen needs is sent. Default `/admin?error=forbidden`. */
   forbiddenPath?: string;
+  /** Where an account with no role on the site is sent. Default: the sign-in page, saying so (`?error=no-role`). */
+  noRolePath?: string;
   /** The id of the site this request is for, in an install with several. Default: the default site. */
   site?: () => string | undefined | Promise<string | undefined>;
 }
@@ -40,6 +42,7 @@ export interface StaffAuthOptions {
 export function createStaffAuth(options: StaffAuthOptions) {
   const signInPath = options.signInPath ?? '/admin/login';
   const forbiddenPath = options.forbiddenPath ?? '/admin?error=forbidden';
+  const noRolePath = options.noRolePath ?? `${signInPath}?error=no-role`;
 
   /** A Supabase client acting as the signed-in user (session in cookies). */
   async function userClient(): Promise<SupabaseClient> {
@@ -70,7 +73,7 @@ export function createStaffAuth(options: StaffAuthOptions) {
     if (!data.user) redirect(signInPath);
     const site = await options.site?.();
     const role = await getOwnRole(client, site);
-    if (!role) redirect(`${signInPath}?error=no-role`);
+    if (!role) redirect(noRolePath);
     if (!roleAtLeast(role, minimum)) redirect(forbiddenPath);
     return { client, user: data.user, role, ...(site && { site }) };
   }

@@ -217,12 +217,12 @@ function network(overrides: Partial<CeraNetworkOptions> = {}) {
   return createCera({
     sites: [defineSite({ key: 'default', contentTypes }), defineSite({ key: 'shop', contentTypes: [landingPage] })],
     siteList: async () => all,
-    auth: {
+    auth: () => ({
       requireStaff: async () => {
         throw new Error('not signed in');
       },
       userClient: async () => ({ auth: { signOut: async () => undefined } }) as unknown as SupabaseClient,
-    },
+    }),
     publicClient: unused,
     serviceClient: unused,
     Client: () => null,

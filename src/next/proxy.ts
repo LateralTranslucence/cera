@@ -103,7 +103,9 @@ export function createCeraProxy(options: CeraProxyOptions = {}) {
     // The folders sites are served from aren't addresses of their own.
     if (under(pathname, '/sites')) return NextResponse.rewrite(to('/_cera/not-found'), { request });
 
-    const match = matchSite(list, request.headers.get('x-forwarded-host') ?? request.headers.get('host') ?? request.nextUrl.host, pathname);
+    // Draft mode's cookie: the admin's preview shows any site under its prefix on this host. Next checks the cookie's value itself.
+    const preview = request.cookies.has('__prerender_bypass');
+    const match = matchSite(list, request.headers.get('x-forwarded-host') ?? request.headers.get('host') ?? request.nextUrl.host, pathname, { preview });
     if (!match || match.site.isDefault) return NextResponse.next({ request });
     if (match.redirect) return NextResponse.redirect(`${match.redirect}${request.nextUrl.search}`, 308);
     return NextResponse.rewrite(to(`/sites/${match.site.key}${match.path === '/' ? '' : match.path}`), { request });

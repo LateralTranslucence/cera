@@ -83,6 +83,8 @@ export interface AdminActionsOptions {
    * `approvalEmail`). Runs after the response has gone; an error is logged.
    */
   approvalChanged?: (notice: ApprovalNotice) => void | Promise<void>;
+  /** The folder this site's uploads go under in the media bucket (`sites/shop`), in an install with several sites. Default: none. */
+  mediaFolder?: string;
   /** Where signing in and out lead. Defaults `/admin` and `/admin/login`. */
   paths?: { afterSignIn?: string; signIn?: string };
 }
@@ -302,7 +304,7 @@ export function createAdminActions(options: AdminActionsOptions) {
     /** Media uploads, step one: a signed URL the browser uploads to. */
     async prepareMediaUpload(request: MediaUploadRequest): Promise<MediaUploadPrepared> {
       await staff('author');
-      return prepareMediaUpload(serviceClient(), request);
+      return prepareMediaUpload(serviceClient(), request, { folder: options.mediaFolder });
     },
 
     /** Media uploads, step two: checks what arrived and records it. */
