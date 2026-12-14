@@ -20,6 +20,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { pageUrl, type AnyContentType, type PageOf } from '../content-type.ts';
+import { withBase } from '../sites.ts';
 import type { LinkedPage, PageResolver } from '../panel.ts';
 import {
   preparePageForSave,
@@ -38,6 +39,8 @@ import { CeraDatabaseError, fail } from './errors.ts';
 
 export { mediaUrl } from '../media-url.ts';
 export { formatBytes } from '../media.ts';
+export { listSites } from './sites.ts';
+export { devPrefix, hostName, matchSite, siteBase, withBase, type SiteInfo, type SiteMatch } from '../sites.ts';
 export {
   addSubmission,
   claimConfirmation,
@@ -335,7 +338,11 @@ export async function getPageForEditing(client: SupabaseClient, contentType: Any
  * Pages whose content type isn't in `contentTypes` are skipped, and with
  * `site`, so are pages of other sites.
  */
-export function createPageResolver(client: SupabaseClient, contentTypes: readonly AnyContentType[], options: { draft: boolean; site?: string }): PageResolver {
+export function createPageResolver(
+  client: SupabaseClient,
+  contentTypes: readonly AnyContentType[],
+  options: { draft: boolean; site?: string; /** What the site's addresses start with, when it's served under a path prefix: `/shop`. */ base?: string },
+): PageResolver {
   const byName = new Map(contentTypes.map((contentType) => [contentType.name as string, contentType]));
   return {
     async byIds(ids) {
@@ -359,7 +366,7 @@ export function createPageResolver(client: SupabaseClient, contentTypes: readonl
           contentTypeLabel: contentType.label,
           slug: page.slug,
           title: page.title,
-          url: pageUrl(contentType, page),
+          url: withBase(options.base, pageUrl(contentType, page)),
           description: contentType.seo?.description?.(page) || undefined,
           image: contentType.seo?.image?.(page),
         });

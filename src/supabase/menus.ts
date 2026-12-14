@@ -11,6 +11,8 @@ export interface GetMenuOptions extends Omit<ReadOptions, 'status'> {
   contentTypes: readonly AnyContentType[];
   /** The site's id, in an install with several: its menu with this ID, linking to its pages. */
   site?: string;
+  /** What the site's addresses start with under a path prefix (`/shop`): added to links to its pages, not to addresses typed by hand. */
+  base?: string;
   /** The working copy, and pages' working copies (draft-mode preview). Needs a client that can read them. */
   draft?: boolean;
   /** Draws item icons (see createIconLibrary). */
@@ -35,5 +37,5 @@ export async function getMenu(client: SupabaseClient, menuType: AnyContentType, 
     found = (await getRevisionPage(client, [menuType], options.version.pageId, options.version.version, { onIssue: options.onIssue, site })) ?? found;
   }
   const items = ((found?.page.boxes as { menu?: { items?: MenuItem[] } } | undefined)?.menu?.items ?? []) as MenuItem[];
-  return resolveMenu(items, { pages: createPageResolver(client, options.contentTypes, { draft: options.draft === true, site }), icons: options.icons });
+  return resolveMenu(items, { pages: createPageResolver(client, options.contentTypes, { draft: options.draft === true, site, base: options.base }), icons: options.icons });
 }

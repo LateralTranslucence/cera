@@ -36,6 +36,8 @@ export interface FormHandlerOptions {
   client: () => SupabaseClient;
   /** A server-only secret for tokens and sender keys, e.g. the Supabase secret key. */
   secret: () => string;
+  /** In an install with several sites: the id of the one this endpoint is for. Another site's forms aren't found. */
+  site?: () => string | undefined | Promise<string | undefined>;
   /** The visitor's IP address. Default: the first x-forwarded-for entry, else x-real-ip. */
   ip?: (request: Request) => string | undefined;
   /** Accepted submissions per sender per window. Default 5 per 10 minutes. */
@@ -111,7 +113,7 @@ export function createFormHandler(options: FormHandlerOptions) {
     if (token === 'invalid') return bad('The form couldn’t be checked. Reload the page and try again.', 403);
 
     const client = options.client();
-    const form = await getLiveForm(client, formId);
+    const form = await getLiveForm(client, formId, { site: await options.site?.() });
     if (!form) return json({ ok: false, reason: 'not-live', message: 'This form isn’t taking submissions right now.' }, 404);
 
     const check = checkSubmission(form, (name) => body.getAll(name).filter((value): value is string => typeof value === 'string'));

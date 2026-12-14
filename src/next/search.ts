@@ -26,6 +26,8 @@ export interface SearchHandlerOptions {
   /** Whether this request is a draft-mode preview, e.g. Next's draftMode(). */
   isDraft?: (request: Request) => boolean | Promise<boolean>;
   mediaUrl?: (ref: MediaRef) => string;
+  /** In an install with several sites: the one this endpoint is for (its id, and what its addresses start with). Another site's pages aren't found. */
+  site?: (request: Request) => Promise<{ id: string; base: string } | undefined>;
   /** Caches a live search (e.g. with cacheLive); the key is the page, panel and query. */
   cache?: (key: string, run: () => Promise<SearchResults>) => Promise<SearchResults>;
 }
@@ -41,9 +43,11 @@ export function createSearchHandler(options: SearchHandlerOptions) {
 
     const draft = Boolean(options.draftClient && (await options.isDraft?.(request)));
     const client = draft ? options.draftClient!() : options.client();
-    const { data, error } = draft
-      ? await client.from('cera_pages').select('id, content_type, slug, title, boxes, panels').eq('id', pageId).maybeSingle()
-      : await client.from('cera_page_revisions').select('page_id, content_type, slug, title, boxes, panels').eq('page_id', pageId).eq('is_published', true).maybeSingle();
+    const site = await options.site?.(request);
+    const rows = draft
+      ? client.from('cera_pages').select('id, content_type, slug, title, boxes, panels').eq('id', pageId)
+      : client.from('cera_page_revisions').select('page_id, content_type, slug, title, boxes, panels').eq('page_id', pageId).eq('is_published', true);
+    const { data, error } = await (site ? rows.eq('site_id', site.id) : rows).maybeSingle();
     if (error) return Response.json({ error: 'The search couldn’t be completed.' }, { status: 500 });
 
     const row = data as (Omit<StoredPage, 'id' | 'contentType'> & { id?: string; page_id?: string; content_type: string }) | null;
@@ -55,10 +59,10 @@ export function createSearchHandler(options: SearchHandlerOptions) {
     // readPage checked it against the content type's Search panel definition, defaults filled in.
     const settings = searchSettingsOf(panel.data as InferFields<typeof searchFields>);
     const query = parseSearchQuery(url.searchParams, settings, searchedTypes(settings, options.contentTypes));
-    const resolver = createSearchResolver(client, options.contentTypes, { draft, ...(options.mediaUrl && { mediaUrl: options.mediaUrl }) });
+    const resolver = createSearchResolver(client, options.contentTypes, { draft, ...(options.mediaUrl && { mediaUrl: options.mediaUrl }), ...(site && { site: site.id, base: site.base }) });
     const run = () => resolver.run(settings, query);
     try {
-      const results = !draft && options.cache ? await options.cache(`${pageId}:${panelId}:${url.searchParams.toString()}`, run) : await run();
+      const results = !draft && options.cache ? await options.cache(`${site?.base ?? ''}:${pageId}:${panelId}:${url.searchParams.toString()}`, run) : await run();
       return Response.json({ results }, { headers: { 'Cache-Control': 'no-store' } });
     } catch {
       return Response.json({ error: 'The search couldn’t be completed.' }, { status: 500 });

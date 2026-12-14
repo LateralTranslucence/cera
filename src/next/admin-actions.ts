@@ -74,7 +74,7 @@ export interface AdminActionsOptions {
   /** The secret-key client, for writes. Server only. */
   serviceClient: () => SupabaseClient;
   /** The site's icon sets for the picker, with the site's own icons as working copies (see createIconLibrary). */
-  icons?: (client: SupabaseClient) => IconLibrary;
+  icons?: (client: SupabaseClient, site?: string) => IconLibrary;
   /** Called after a change to the live site (publish, unpublish), e.g. pagesChanged() from ./next/cache. */
   liveChanged?: () => void;
   /**
@@ -157,9 +157,9 @@ export function createAdminActions(options: AdminActionsOptions) {
     }
   }
 
-  function iconLibrary(client: SupabaseClient): IconLibrary {
+  function iconLibrary(client: SupabaseClient, site?: string): IconLibrary {
     if (!options.icons) throw new Error('This site has no icon sets (createAdminActions: icons).');
-    return options.icons(client);
+    return options.icons(client, site);
   }
 
   return {
@@ -241,7 +241,7 @@ export function createAdminActions(options: AdminActionsOptions) {
     /** The icon picker: every icon set, with the site's own icons as working copies. */
     async searchIcons(query: string): Promise<IconSearchResult> {
       const member = await staff();
-      const library = iconLibrary(member.client);
+      const library = iconLibrary(member.client, member.site);
       return { sets: library.sets, icons: await library.search(String(query ?? '').slice(0, 100), { limit: 60 }) };
     },
 
@@ -249,7 +249,7 @@ export function createAdminActions(options: AdminActionsOptions) {
     async getIcons(values: string[]): Promise<IconGlyph[]> {
       const member = await staff();
       const wanted = (Array.isArray(values) ? values : []).filter((value): value is string => typeof value === 'string').slice(0, 50);
-      return [...(await iconLibrary(member.client).byValues(wanted)).values()];
+      return [...(await iconLibrary(member.client, member.site).byValues(wanted)).values()];
     },
 
     async unpublishPage(pageId: string): Promise<void> {
