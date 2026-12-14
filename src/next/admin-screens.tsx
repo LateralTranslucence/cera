@@ -41,7 +41,7 @@ import { approvalRights, pageRights, type ApprovalRights, type ApprovalSettings,
 import { CERA_ROLES, canEditContentType, roleAtLeast, type CeraRole, type CeraUser } from '../roles.ts';
 import { ApprovalList } from '../admin/ApprovalList.tsx';
 import { ApprovalSettingsForm, type ApprovalSettingsFormProps } from '../admin/ApprovalSettingsForm.tsx';
-import { AdminSidebar, type NavItem, type NavSection } from '../admin/AdminSidebar.tsx';
+import { AdminSidebar, type NavItem, type NavSection, type SidebarSite } from '../admin/AdminSidebar.tsx';
 import { ContentList } from '../admin/ContentList.tsx';
 import { Icon, type IconName } from '../admin/icons.tsx';
 import { formType } from '../forms/form-type.ts';
@@ -97,6 +97,11 @@ export interface AdminScreensOptions {
   basePath?: string;
   /** The user menu's links. Default: Account, and View site. */
   userLinks?: Array<{ label: string; href: string; icon: IconName }>;
+  /**
+   * In an install with several sites: this site's name and the person's
+   * other sites, for the sidebar's switcher, and where "View site" leads.
+   */
+  site?: (staff: Staff) => Promise<SidebarSite & { viewHref?: string }>;
   /** Where a form's submissions are listed, given its ID. Default `<basePath>/submissions?form=<id>`. */
   submissionsHref?: string;
 }
@@ -135,10 +140,12 @@ export function createAdminScreens(options: AdminScreensOptions) {
   async function Shell({ staff, active, currentPageId, children }: ShellProps) {
     const types = visibleTo(staff);
     // Read as the signed-in user, like the screens they link to.
-    const [lists, extras] = await Promise.all([
-      Promise.all(types.map((contentType) => listPages(staff.client, { contentType: contentType.name }))),
+    const [lists, extras, site] = await Promise.all([
+      Promise.all(types.map((contentType) => listPages(staff.client, { contentType: contentType.name, site: staff.site }))),
       options.items?.(staff) ?? [],
+      options.site?.(staff),
     ]);
+    const { viewHref, ...switcher } = site ?? {};
 
     type Entry = { key: string; section: string; item: NavItem; before?: string; after?: string };
     const entries: Entry[] = types.map((contentType, index) => {
@@ -183,11 +190,12 @@ export function createAdminScreens(options: AdminScreensOptions) {
       <div className="cera-app">
         <AdminSidebar
           homeHref={basePath}
+          {...(site && { site: switcher as SidebarSite })}
           sections={sections}
           user={{ name: staff.user.email ?? 'Signed in', role: ROLE_NAMES[staff.role] }}
           userLinks={options.userLinks ?? [
             { label: 'Account', href: `${basePath}/account`, icon: 'account' },
-            { label: 'View site', href: '/', icon: 'site' },
+            { label: 'View site', href: viewHref ?? '/', icon: 'site' },
           ]}
           signOut={options.signOut}
         />
@@ -207,16 +215,16 @@ export function createAdminScreens(options: AdminScreensOptions) {
   async function ListScreen({ path, error, deleted }: { path: string; error?: string; deleted?: string }) {
     const contentType = typeAt(path);
     const staff = await requireStaff(listRole(contentType));
-    const pages = await listPages(staff.client, { contentType: contentType.name });
+    const pages = await listPages(staff.client, { contentType: contentType.name, site: staff.site });
     // Icons show themselves: the cleaned SVG of each working copy.
     const previews =
       contentType.name === iconType.name
-        ? Object.fromEntries((await supabaseIcons(staff.client, { draft: true }).get(pages.map((page) => page.id))).map((glyph) => [glyph.value.slice('custom:'.length), glyph.svg]))
+        ? Object.fromEntries((await supabaseIcons(staff.client, { draft: true, site: staff.site }).get(pages.map((page) => page.id))).map((glyph) => [glyph.value.slice('custom:'.length), glyph.svg]))
         : undefined;
     // A form's submissions are personal data: editors and admins only.
     const submissions =
       contentType.name === formType.name && roleAtLeast(staff.role, 'editor')
-        ? { counts: Object.fromEntries([...(await submissionCounts(staff.client))].map(([id, count]) => [id, count.total])), href: submissionsHref }
+        ? { counts: Object.fromEntries([...(await submissionCounts(staff.client, { site: staff.site }))].map(([id, count]) => [id, count.total])), href: submissionsHref }
         : undefined;
     const item = contentType.editor?.itemNoun ?? 'panel';
 
@@ -262,7 +270,7 @@ export function createAdminScreens(options: AdminScreensOptions) {
     const staff = await requireStaff('author');
     // Types limited to other roles (editRoles): back to their list.
     if (!canEditContentType(staff.role, contentType)) redirect(`${listHref(contentType)}?error=forbidden`);
-    const { settings } = await getApprovalSettings(staff.client);
+    const { settings } = await getApprovalSettings(staff.client, { site: staff.site });
     const page: StoredPage = { id: crypto.randomUUID(), contentType: contentType.name, slug: '', title: '', boxes: {}, panels: [] };
     return (
       <Shell staff={staff} active={path}>
@@ -277,9 +285,9 @@ export function createAdminScreens(options: AdminScreensOptions) {
     const staff = await requireStaff(listRole(contentType));
     if (!UUID.test(id)) notFound();
     // Read as the signed-in user: row-level security decides what they can see.
-    const editable = await getPageForEditing(staff.client, contentType, id);
+    const editable = await getPageForEditing(staff.client, contentType, id, { site: staff.site });
     if (!editable) notFound();
-    const [{ settings }, approval] = await Promise.all([getApprovalSettings(staff.client), getPageApproval(staff.client, id)]);
+    const [{ settings }, approval] = await Promise.all([getApprovalSettings(staff.client, { site: staff.site }), getPageApproval(staff.client, id)]);
     return (
       <Shell staff={staff} active={path} currentPageId={id}>
         <Editor
@@ -301,7 +309,7 @@ export function createAdminScreens(options: AdminScreensOptions) {
   /** Every request waiting for approval, those this person can decide first. */
   async function ApprovalsScreen() {
     const staff = await requireStaff();
-    const [{ settings }, requests] = await Promise.all([getApprovalSettings(staff.client), pendingApprovals(staff.client)]);
+    const [{ settings }, requests] = await Promise.all([getApprovalSettings(staff.client, { site: staff.site }), pendingApprovals(staff.client, { site: staff.site })]);
     const items = requests.flatMap((request) => {
       const contentType = options.contentTypes.find((candidate) => candidate.name === request.contentType);
       if (!contentType || !roleAtLeast(staff.role, listRole(contentType))) return [];
@@ -341,7 +349,7 @@ export function createAdminScreens(options: AdminScreensOptions) {
    * everywhere and nothing waits. Its count is what this person can decide.
    */
   async function approvalsItem(staff: Staff): Promise<AdminItem[]> {
-    const [{ settings }, requests] = await Promise.all([getApprovalSettings(staff.client), pendingApprovals(staff.client)]);
+    const [{ settings }, requests] = await Promise.all([getApprovalSettings(staff.client, { site: staff.site }), pendingApprovals(staff.client, { site: staff.site })]);
     if (requests.length === 0 && !usesApproval(settings)) return [];
     const count = requests.filter((request) => {
       const contentType = options.contentTypes.find((candidate) => candidate.name === request.contentType);
@@ -355,7 +363,7 @@ export function createAdminScreens(options: AdminScreensOptions) {
   /** The site's settings (admins only): approval workflows. `users` (listCeraUsers) lets it point out workflows nobody could finish. */
   async function SettingsScreen({ save, users }: { save: ApprovalSettingsFormProps['onSave']; users?: CeraUser[] }) {
     const staff = await requireStaff('admin');
-    const { settings, version } = await getApprovalSettings(staff.client);
+    const { settings, version } = await getApprovalSettings(staff.client, { site: staff.site });
     return (
       <Shell staff={staff} active="settings">
         <div className="cera-screen">

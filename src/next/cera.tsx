@@ -31,6 +31,35 @@
  * SUPABASE_SECRET_KEY) unless the site passes its own. Screens, handlers and
  * page loading live in the package, so updating Cera updates them. A site
  * adds screens of its own with `screens` and sidebar entries with `items`.
+ *
+ * Several sites in one install: each is defined with its own content types
+ * and views, and gets a folder of its own in `app/` (so its own layout and
+ * CSS). The proxy (./proxy) sends each request to its site's folder, by the
+ * request's domain or path prefix (../sites.ts):
+ *
+ *   // cera/server.tsx
+ *   export const cera = createCera({
+ *     sites: [defineSite({ key: 'default', contentTypes, views }), defineSite({ key: 'shop', contentTypes: shopTypes })],
+ *     Client: CeraAdminClient,
+ *   });
+ *
+ *   // app/sites/shop/[[...path]]/page.tsx
+ *   const shop = cera.site('shop');
+ *   export default shop.SitePage;
+ *   export const generateMetadata = shop.siteMetadata;
+ *
+ *   // app/sites/shop/layout.tsx: shop.loadMenu('main'), <shop.PreviewBanner />, links with shop.href('/')
+ *
+ * The default site stays where one site's pages are (app/(site)/…), with
+ * `cera.SitePage`. Each key is a site in the database (cera_sites).
+ *
+ * The admin stays one set of files (app/admin/[[...path]]/page.tsx and the
+ * one server action). Each site's screens are under its key
+ * (/admin/shop/…), people sign in at /admin/login and land on the first
+ * site they have a role on, the sidebar switches between their sites, and
+ * network admins get /admin/network for sites' names, addresses and the
+ * network admins. A site whose content types differ from the others' needs
+ * its own browser wrapper (defineSite's `Client`).
  */
 import { cache, type ComponentType, type ReactNode } from 'react';
 import { draftMode, headers } from 'next/headers';
@@ -40,6 +69,7 @@ import { adminPathOf, adminTitleOf, matchRoute, rootTypeOf, type AnyContentType 
 import type { PageIssue } from '../document.ts';
 import { approvalEmail, type ApprovalNotice } from '../approvals.ts';
 import { CERA_ROLES, roleAtLeast } from '../roles.ts';
+import { siteAddress, siteBase, withBase, type SiteInfo } from '../sites.ts';
 import { formType } from '../forms/form-type.ts';
 import { iconType } from '../icons/icon-type.ts';
 import { createIconLibrary, type IconLibrary } from '../icons/library.ts';
@@ -52,15 +82,16 @@ import { adminPage } from '../pages/admin-page.ts';
 import { landingPage } from '../pages/landing-page.ts';
 import { simplePage } from '../pages/simple-page.ts';
 import { LandingPageView, SimplePageView } from '../pages/views.tsx';
-import { findDraftPage, findPublishedPage, getApprovalSettings, getMenu, getRevisionPage, listCeraUsers, listPages, listSubmissions, supabaseIcons } from '../supabase/index.ts';
+import { findDraftPage, findPublishedPage, getApprovalSettings, getMenu, getRevisionPage, isNetworkAdmin, listCeraUsers, listPages, listSubmissions, supabaseIcons } from '../supabase/index.ts';
 import { createAdminActions, type AdminActions, type AdminActionsOptions } from './admin-actions.ts';
 import { createAdminScreens, type AdminItem, type ShellProps } from './admin-screens.tsx';
 import { createStaffAuth, type StaffAuth, type Staff } from './auth.ts';
-import { cacheLive, createLoadContexts, pagesChanged } from './cache.ts';
+import { cachedSites, cacheLive, createLoadContexts, pagesChanged, type SiteScope } from './cache.ts';
 import { createCleanupHandler } from './cleanup.ts';
 import { publicClientFromEnv, requiredEnv, serviceClientFromEnv } from './env.ts';
 import { ExitPreviewLink } from './ExitPreviewLink.tsx';
 import { createFormHandler, type FormHandlerOptions } from './forms.ts';
+import { createNetworkAdmin, idsOf } from './network.tsx';
 import { pageMetadata } from './metadata.ts';
 import { createExitPreviewHandler, createPreviewHandler, previewedVersion, previewSecret } from './preview.ts';
 import { createSearchHandler } from './search.ts';
@@ -105,10 +136,11 @@ export interface CeraOptions<Types extends readonly AnyContentType[] = readonly 
   Client: ComponentType<AdminScreenProps>;
   /**
    * The site's icon sets, in the picker's order; `draft` includes the site's
-   * own icons' working copies. Default: the Icon type's icons (when the site
-   * has it), then Lucide. `false` for none.
+   * own icons' working copies, and `site` is the site's id in an install with
+   * several. Default: the Icon type's icons (when the site has it), then
+   * Lucide. `false` for none.
    */
-  icons?: ((client: SupabaseClient, draft: boolean) => IconLibrary) | false;
+  icons?: ((client: SupabaseClient, draft: boolean, site?: string) => IconLibrary) | false;
   /**
    * Sends Cera's emails: form alerts and confirmations, and approval notices
    * (cera/smtp's smtpMail() sends them by SMTP). Without it, form emails are
@@ -137,6 +169,75 @@ export interface CeraOptions<Types extends readonly AnyContentType[] = readonly 
   apiPath?: string;
 }
 
+/** One of several sites: its key in the database (cera_sites), and what's its own. Make one with defineSite. */
+export interface CeraSite<Types extends readonly AnyContentType[] = readonly AnyContentType[]> extends Pick<CeraOptions<Types>, 'contentTypes' | 'views' | 'icons' | 'screens' | 'items' | 'sections'> {
+  /** The site's key: lowercase letters, digits and hyphens. The default site's is `default`. Its admin is at `<basePath>/<key>`. */
+  key: string;
+  /**
+   * This site's browser wrapper around AdminClient, with this site's content
+   * types (the browser needs them, and they can't be passed from the
+   * server). Default: createCera's `Client`, which fits when every site has
+   * the same content types.
+   */
+  Client?: ComponentType<AdminScreenProps>;
+}
+
+/** createCera for several sites: what they share, and each site's own (defineSite). */
+export interface CeraNetworkOptions extends Omit<CeraOptions, 'contentTypes' | 'views' | 'icons' | 'screens' | 'items' | 'sections' | 'auth' | 'Client'> {
+  /** The browser wrapper for sites that name none of their own (defineSite's `Client`). */
+  Client?: ComponentType<AdminScreenProps>;
+  /**
+   * Who is signed in, for one site: its `requireStaff` must check the
+   * person's role on that site (createStaffAuth's `site` takes `id`).
+   * Default: createStaffAuth from the environment, per site.
+   */
+  auth?: (site: { key: string; id: () => Promise<string> }) => Pick<StaffAuth, 'requireStaff' | 'userClient'>;
+  // Each site has its own content types, so each is checked where it's defined (defineSite).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  sites: readonly CeraSite<any>[];
+  /** The sites as the database has them. Default: read with the secret-key client, cached for a minute. */
+  siteList?: () => Promise<SiteInfo[]>;
+  /** Called after the Network screen changes a site or its domains. Default: sitesChanged(), which clears that cache. */
+  sitesChanged?: () => void;
+}
+
+const SITE_KEY = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+/** First parts of the admin's address that aren't a site's: /admin/login and /admin/network. */
+const NOT_A_SITE = new Set(['login', 'network']);
+
+/** One site of several, for createCera's `sites`: its key, content types and views, typed together. */
+export function defineSite<const Types extends readonly AnyContentType[]>(site: CeraSite<Types>): CeraSite<Types> {
+  if (!SITE_KEY.test(site.key) || NOT_A_SITE.has(site.key)) throw new Error(`defineSite: "${site.key}" can't be a site's key. Use lowercase letters, digits and hyphens (not "login" or "network").`);
+  return site;
+}
+
+/** Which of several sites a createCera is for (createCera's own use). */
+interface Network {
+  key: string;
+  sites: () => Promise<SiteInfo[]>;
+  /** The keys of every site defined in code: the ones with an admin to open. */
+  keys: () => string[];
+}
+
+/** Whether this request is a draft-mode preview; false outside a request. */
+async function inPreview(): Promise<boolean> {
+  try {
+    return (await draftMode()).isEnabled;
+  } catch {
+    return false;
+  }
+}
+
+/** The host the visitor asked for, or undefined outside a request. */
+async function requestHost(): Promise<string | undefined> {
+  try {
+    const request = await headers();
+    return request.get('x-forwarded-host') ?? request.get('host') ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 type Params = { params: Promise<{ path?: string[] }>; searchParams?: Promise<Record<string, string | string[] | undefined>> };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -148,11 +249,32 @@ function flat(searchParams: Record<string, string | string[] | undefined>): Reco
   return Object.fromEntries(Object.entries(searchParams).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value]));
 }
 
-export function createCera<const Types extends readonly AnyContentType[]>(options: CeraOptions<Types>) {
-  const basePath = options.basePath ?? '/admin';
+function createOne<const Types extends readonly AnyContentType[]>(options: CeraOptions<Types>, network?: Network) {
+  // With several sites, each one's admin is under its key: /admin/shop/…. Signing in is at the root.
+  const adminRoot = options.basePath ?? '/admin';
+  const basePath = network ? `${adminRoot}/${network.key}` : adminRoot;
   const apiPath = options.apiPath ?? '/api/cera';
   const { contentTypes, Client } = options;
-  const places = { basePath, apiPath };
+  /** This site as the database has it, when it's one of several. */
+  async function siteInfo(): Promise<SiteInfo> {
+    const found = (await network!.sites()).find((site) => site.key === network!.key);
+    if (!found) throw new Error(`createCera: the site "${network!.key}" isn't in the database. Add a row to cera_sites with that key (it can take a minute to show).`);
+    return found;
+  }
+  /** What the site's addresses start with on this host; in preview, a site with a domain is under its prefix here. */
+  const baseFor = async (preview: boolean) => siteBase(await network!.sites(), await siteInfo(), await requestHost(), { preview });
+  const scope: SiteScope | undefined = network && {
+    key: network.key,
+    id: async () => (await siteInfo()).id,
+    base: async () => baseFor(await inPreview()),
+  };
+  const siteId = async () => scope?.id();
+  const siteBaseNow = async () => (scope ? scope.base() : '');
+  const cached = { site: scope?.key };
+  /** Cera's endpoints for this site: under /sites/<key> when it's one of several. */
+  const siteApi = scope ? `${apiPath}/sites/${scope.key}` : apiPath;
+  /** What the browser side is told: this site's admin and endpoints, and which site its actions are for. */
+  const places = { basePath, apiPath: siteApi, ...(network && { site: network.key }) };
   const publicClient = options.publicClient ?? publicClientFromEnv;
   const serviceClient = options.serviceClient ?? serviceClientFromEnv;
   // Made on first use, so a missing variable is reported then (not at build time).
@@ -161,8 +283,10 @@ export function createCera<const Types extends readonly AnyContentType[]>(option
     (envAuth ??= createStaffAuth({
       url: requiredEnv('NEXT_PUBLIC_SUPABASE_URL'),
       publishableKey: requiredEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'),
-      signInPath: `${basePath}/login`,
+      signInPath: `${adminRoot}/login`,
       forbiddenPath: `${basePath}?error=forbidden`,
+      // Someone with no role here may have one on another site: the admin's home finds it.
+      ...(scope && { site: scope.id, noRolePath: `${adminRoot}?error=no-role` }),
     }));
   const auth: Pick<StaffAuth, 'requireStaff' | 'userClient'> = options.auth ?? {
     userClient: () => fromEnv().userClient(),
@@ -176,7 +300,7 @@ export function createCera<const Types extends readonly AnyContentType[]>(option
   const icons =
     options.icons === false
       ? undefined
-      : (options.icons ?? ((client: SupabaseClient, draft: boolean) => createIconLibrary(iconsType ? [supabaseIcons(client, { draft }), lucideIcons] : [lucideIcons])));
+      : (options.icons ?? ((client: SupabaseClient, draft: boolean, site?: string) => createIconLibrary(iconsType ? [supabaseIcons(client, { draft, site }), lucideIcons] : [lucideIcons])));
   // Admin pages (cera/pages' adminPage, or a type extended from it) are read under Team.
   const adminPagesType = contentTypes.find((contentType) => rootTypeOf(contentType) === adminPage);
   const ownScreens: Record<string, CeraScreen> = {
@@ -225,11 +349,33 @@ export function createCera<const Types extends readonly AnyContentType[]>(option
     staff: requireStaff,
     userClient: auth.userClient,
     serviceClient,
-    ...(icons && { icons: (client: SupabaseClient) => icons(client, true) }),
-    liveChanged: options.liveChanged ?? pagesChanged,
+    ...(icons && { icons: (client: SupabaseClient, site?: string) => icons(client, true, site) }),
+    liveChanged: options.liveChanged ?? (() => pagesChanged(scope?.key)),
     approvalChanged,
-    paths: { afterSignIn: basePath, signIn: `${basePath}/login` },
+    // The default site's files stay where one site's are; every other site's go under its key.
+    ...(network && network.key !== 'default' && { mediaFolder: `sites/${network.key}` }),
+    paths: { afterSignIn: adminRoot, signIn: `${adminRoot}/login` },
   });
+
+  /** The sidebar's switcher: this site, and the others this person has a role on that code defines. */
+  async function switcher(staff: Staff) {
+    const [all, info, host] = [await network!.sites(), await siteInfo(), await requestHost()];
+    const everywhere = isNetworkAdmin(staff.user);
+    let mine: Set<string> | undefined;
+    if (!everywhere) {
+      const { data } = await staff.client.rpc('cera_my_sites');
+      mine = new Set(idsOf(data));
+    }
+    const keys = network!.keys();
+    return {
+      name: info.name || info.key,
+      sites: all
+        .filter((site) => keys.includes(site.key) && (!mine || mine.has(site.id)))
+        .map((site) => ({ name: site.name || site.key, href: `${adminRoot}/${site.key}`, ...(site.key === network!.key && { current: true }) })),
+      ...(everywhere && { networkHref: `${adminRoot}/network` }),
+      viewHref: siteAddress(all, info, host),
+    };
+  }
 
   /** Cera's own sidebar entries, before the site's. */
   async function builtInItems(staff: Staff): Promise<AdminItem[]> {
@@ -259,6 +405,7 @@ export function createCera<const Types extends readonly AnyContentType[]>(option
     sections: options.sections,
     basePath,
     submissionsHref: `${basePath}/submissions?form=`,
+    ...(network && { site: switcher }),
   });
   const { Shell } = screens;
 
@@ -293,14 +440,14 @@ export function createCera<const Types extends readonly AnyContentType[]>(option
 
   async function People() {
     const staff = await requireStaff('admin');
-    const users = await listCeraUsers(serviceClient());
+    // With several sites, a site's admin sees its own people; accounts that are only on other sites are for network admins.
+    const users = await listCeraUsers(serviceClient(), { site: staff.site, members: Boolean(network) && !isNetworkAdmin(staff.user) });
     return (
       <Shell staff={staff} active="people">
         <div className="cera-screen">
           <Head section="Site" title="People" />
           <p className="cera-note">
-            Admins add people and set roles. A role change applies to saving and publishing at once; someone already signed in may still see their old view of the admin
-            until they sign in again (at most an hour).
+            Admins add people and set roles. A role change applies at once.
           </p>
           <Client screen="users" users={users} currentUserId={staff.user.id} {...places} />
         </div>
@@ -310,7 +457,7 @@ export function createCera<const Types extends readonly AnyContentType[]>(option
 
   async function Settings() {
     const staff = await requireStaff('admin');
-    const [{ settings, version }, users] = await Promise.all([getApprovalSettings(staff.client), listCeraUsers(serviceClient())]);
+    const [{ settings, version }, users] = await Promise.all([getApprovalSettings(staff.client, { site: staff.site }), listCeraUsers(serviceClient(), { site: staff.site, members: true })]);
     return (
       <Shell staff={staff} active="settings">
         <div className="cera-screen">
@@ -348,9 +495,9 @@ export function createCera<const Types extends readonly AnyContentType[]>(option
     const formId = searchParams.form && UUID.test(searchParams.form) ? searchParams.form : undefined;
     const before = searchParams.before && !Number.isNaN(Date.parse(searchParams.before)) ? searchParams.before : undefined;
     const [forms, submissions] = await Promise.all([
-      listPages(staff.client, { contentType: formType.name }),
+      listPages(staff.client, { contentType: formType.name, site: staff.site }),
       // One extra, to know whether there are older ones.
-      listSubmissions(staff.client, { formId, before, limit: SUBMISSIONS_BATCH + 1 }),
+      listSubmissions(staff.client, { formId, before, limit: SUBMISSIONS_BATCH + 1, site: staff.site }),
     ]);
     const shown = submissions.slice(0, SUBMISSIONS_BATCH);
     const query = (extra: Record<string, string | undefined>) => {
@@ -368,7 +515,7 @@ export function createCera<const Types extends readonly AnyContentType[]>(option
             forms={forms.map((form) => ({ id: form.id, title: form.title, slug: form.slug }))}
             formId={formId}
             canDelete
-            csvHref={`${apiPath}/submissions.csv${query({})}`}
+            csvHref={`${siteApi}/submissions.csv${query({})}`}
             olderHref={submissions.length > SUBMISSIONS_BATCH ? `${basePath}/submissions${query({ before: shown[shown.length - 1]!.createdAt })}` : undefined}
             newestHref={before ? `${basePath}/submissions${query({})}` : undefined}
             {...places}
@@ -447,24 +594,28 @@ export function createCera<const Types extends readonly AnyContentType[]>(option
       return key;
     },
     sendEmails,
+    ...(scope && { site: scope.id }),
   });
   const search = createSearchHandler({
     client: publicClient,
     draftClient: serviceClient,
     isDraft: async () => (await draftMode()).isEnabled,
     contentTypes,
-    cache: (key, run) => cacheLive(`search:${key}`, run)(),
+    ...(scope && { site: async () => ({ id: await scope.id(), base: await scope.base() }) }),
+    cache: (key, run) => cacheLive(`search:${key}`, run, cached)(),
   });
   const cleanup = createCleanupHandler({ client: serviceClient, secret: secrets.cron });
   // Outside tools preview with the shared secret (?secret=…&slug=about); the admin with its session, so the secret never reaches a browser.
-  const draft = createPreviewHandler({ authorize: previewSecret(secrets.preview) });
-  const preview = createPreviewHandler({ authorize: async () => Boolean(await requireStaff()) });
+  // A site of several is previewed on the host the request came to, under its prefix there.
+  const previewBase = scope && { base: () => baseFor(true) };
+  const draft = createPreviewHandler({ authorize: previewSecret(secrets.preview), ...previewBase });
+  const preview = createPreviewHandler({ authorize: async () => Boolean(await requireStaff()), ...previewBase });
   const exitPreview = createExitPreviewHandler();
   const csv = createSubmissionsExportHandler({ client: async () => (await requireStaff('editor')).client });
 
   async function signOut(): Promise<Response> {
     await (await auth.userClient()).auth.signOut();
-    return new Response(null, { status: 303, headers: { Location: `${basePath}/login` } });
+    return new Response(null, { status: 303, headers: { Location: `${adminRoot}/login` } });
   }
 
   type Handler = (request: Request) => Promise<Response>;
@@ -511,13 +662,24 @@ export function createCera<const Types extends readonly AnyContentType[]>(option
     ...options.views,
   } as Views<Types>);
   /** How panels' `load` looks up linked pages, forms, icons and searches: live (cached) for visitors, working copies in draft mode. */
-  const loadContext = createLoadContexts({ contentTypes, publicClient, serviceClient, ...(icons && { icons }) });
+  const loadContext = createLoadContexts({
+    contentTypes,
+    publicClient,
+    serviceClient,
+    ...(icons && { icons }),
+    ...(scope && { site: scope }),
+    endpoints: { forms: `${siteApi}/forms`, search: `${siteApi}/search` },
+  });
 
   const logIssue = (slug: string) => (issue: PageIssue) => console.warn(`cera: [${slug}] ${issue.severity} ${issue.code} at ${issue.path.join('.')}: ${issue.message}`);
   /** The content types routed at `route` (e.g. `/[slug]`). */
   const typesAt = (route: string) => views.routedTypes.filter((contentType) => contentType.route === route);
-  // Live reads go through Next's data cache (tag cera:pages); publishing clears it. Issues are logged on a real read, not a cache hit.
-  const publishedPage = cacheLive('routed-page', (route: string, slug: string) => findPublishedPage(publicClient(), typesAt(route), slug, { onIssue: logIssue(slug) }));
+  // Live reads go through Next's data cache (tag cera:pages, and the site's own); publishing clears it. Issues are logged on a real read, not a cache hit.
+  const publishedPage = cacheLive(
+    'routed-page',
+    (site: string | undefined, route: string, slug: string) => findPublishedPage(publicClient(), typesAt(route), slug, { onIssue: logIssue(slug), site }),
+    cached,
+  );
 
   /** Keyed by the address as a string, so the page and its metadata share one read per request. */
   const pageAt = cache(async (address: string) => {
@@ -525,9 +687,10 @@ export function createCera<const Types extends readonly AnyContentType[]>(option
     if (!match) return null;
     const { types, slug } = match;
     const { isEnabled: draft } = await draftMode();
-    const working = draft ? await findDraftPage(serviceClient(), types, slug, { onIssue: logIssue(slug) }) : await publishedPage(types[0]!.route!, slug);
+    const site = await siteId();
+    const working = draft ? await findDraftPage(serviceClient(), types, slug, { onIssue: logIssue(slug), site }) : await publishedPage(site, types[0]!.route!, slug);
     const wanted = draft && working ? await previewedVersion() : null;
-    const old = wanted && wanted.pageId === working!.page.id ? await getRevisionPage(serviceClient(), types, wanted.pageId, wanted.version, { onIssue: logIssue(slug) }) : null;
+    const old = wanted && wanted.pageId === working!.page.id ? await getRevisionPage(serviceClient(), types, wanted.pageId, wanted.version, { onIssue: logIssue(slug), site }) : null;
     const found = old ?? working;
     if (!found) return null;
     const contentType = types.find((routedType) => routedType.name === found.type)!;
@@ -559,10 +722,14 @@ export function createCera<const Types extends readonly AnyContentType[]>(option
   }
 
   /** Live menus go through the data cache with the pages, so publishing a menu or a page it links to refreshes them. */
-  const liveMenu = cacheLive('menu', (slug: string) => {
-    const client = publicClient();
-    return getMenu(client, menusType!, slug, { contentTypes, ...(icons && { icons: icons(client, false) }) });
-  });
+  const liveMenu = cacheLive(
+    'menu',
+    (site: string | undefined, base: string, slug: string) => {
+      const client = publicClient();
+      return getMenu(client, menusType!, slug, { contentTypes, site, base, ...(icons && { icons: icons(client, false, site) }) });
+    },
+    cached,
+  );
 
   /**
    * The menu with this ID (the Menu ID in the admin) as links: live, or the
@@ -572,10 +739,18 @@ export function createCera<const Types extends readonly AnyContentType[]>(option
   const loadMenu = cache(async (slug: string): Promise<MenuLink[]> => {
     if (!menusType) throw new Error('createCera: loadMenu needs the Menu content type (menuType from @lateraltranslucence/cera/menus) in contentTypes.');
     const { isEnabled: draft } = await draftMode();
-    if (!draft) return liveMenu(slug);
+    const [site, base] = [await siteId(), await siteBaseNow()];
+    if (!draft) return liveMenu(site, base, slug);
     const client = serviceClient();
-    return getMenu(client, menusType, slug, { contentTypes, draft: true, version: await previewedVersion(), ...(icons && { icons: icons(client, true) }) });
+    return getMenu(client, menusType, slug, { contentTypes, draft: true, version: await previewedVersion(), site, base, ...(icons && { icons: icons(client, true, site) }) });
   });
+
+  /**
+   * An address on this site, as a link for this request: `/about` is
+   * `/shop/about` where the site is served under a prefix, and unchanged on
+   * its own domain. For links a layout writes itself (the logo's, say).
+   */
+  const href = async (path = '/'): Promise<string> => withBase(await siteBaseNow(), path);
 
   /** Says so in draft-mode preview, with a link out of it. Nothing otherwise. Styled by `.draft-banner`. */
   async function PreviewBanner() {
@@ -604,7 +779,134 @@ export function createCera<const Types extends readonly AnyContentType[]>(option
     loadContext,
     PreviewBanner,
     views,
+    href,
+    /** The signed-in person with at least this role on this site, or a redirect; and a client acting as them. */
+    requireStaff,
+    userClient: auth.userClient,
   };
 }
 
-export type Cera = ReturnType<typeof createCera>;
+/** What createCera returns for one site. */
+export type Cera<Types extends readonly AnyContentType[] = readonly AnyContentType[]> = ReturnType<typeof createOne<Types>>;
+
+/** What createCera returns for several: the default site's (as for one site), and each site's by key. */
+export type CeraNetwork = Cera & {
+  /** One site's pages, menus, link prefix and the rest, by its key. */
+  site: (key: string) => Cera;
+  /** The keys of the sites defined in code. */
+  siteKeys: string[];
+  /** The sites as the database has them (cached for a minute). */
+  siteList: () => Promise<SiteInfo[]>;
+};
+
+export function createCera(options: CeraNetworkOptions): CeraNetwork;
+export function createCera<const Types extends readonly AnyContentType[]>(options: CeraOptions<Types>): Cera<Types>;
+export function createCera(options: CeraOptions | CeraNetworkOptions): Cera | CeraNetwork {
+  if (!('sites' in options)) return createOne(options);
+
+  const { sites, siteList: ownList, sitesChanged: ownChanged, Client: sharedClient, auth: authFor, ...shared } = options;
+  if (sites.length === 0) throw new Error('createCera: `sites` is empty. Define at least one site (defineSite).');
+  // Who is signed in is asked per site (their role differs), which one `auth` for all couldn't say.
+  if (authFor && typeof authFor !== 'function') throw new Error('createCera: with `sites`, `auth` is a function that makes each site’s (it’s given the site), because a person’s role differs by site.');
+  const adminRoot = shared.basePath ?? '/admin';
+  const apiPath = shared.apiPath ?? '/api/cera';
+  const serviceClient = shared.serviceClient ?? serviceClientFromEnv;
+  const siteList = ownList ?? cachedSites(serviceClient);
+  const built = new Map<string, Cera>();
+  const clients = new Map<string, ComponentType<AdminScreenProps>>();
+  for (const { key, Client: ownClient, ...own } of sites) {
+    if (!SITE_KEY.test(key) || NOT_A_SITE.has(key)) throw new Error(`createCera: "${key}" can't be a site's key. Use lowercase letters, digits and hyphens (not "login" or "network").`);
+    if (built.has(key)) throw new Error(`createCera: two sites have the key "${key}".`);
+    const Client = ownClient ?? sharedClient;
+    if (!Client) throw new Error(`createCera: the site "${key}" has no Client. Give it one (defineSite), or give createCera one for every site.`);
+    clients.set(key, Client);
+    const id = async () => {
+      const found = (await siteList()).find((site) => site.key === key);
+      if (!found) throw new Error(`createCera: the site "${key}" isn't in the database.`);
+      return found.id;
+    };
+    built.set(key, createOne({ ...shared, ...own, Client, ...(authFor && { auth: authFor({ key, id }) }) } as CeraOptions, { key, sites: siteList, keys: () => [...built.keys()] }) as Cera);
+  }
+  // The addresses with no site in them belong to the default site.
+  const mainKey = built.has('default') ? 'default' : sites[0]!.key;
+  const main = built.get(mainKey)!;
+  const network = createNetworkAdmin({
+    keys: [mainKey, ...[...built.keys()].filter((key) => key !== mainKey)],
+    requireStaff: main.requireStaff,
+    userClient: main.userClient,
+    Shell: main.screens.Shell,
+    Client: clients.get(mainKey)!,
+    serviceClient,
+    siteList,
+    adminRoot,
+    apiPath,
+    ...(ownChanged && { changed: ownChanged }),
+  });
+
+  /** A site's own endpoints are under /sites/<key>; the rest are the default site's. */
+  const dispatch = (method: 'GET' | 'POST') => async (request: Request, context: { params: Promise<{ path?: string[] }> }) => {
+    const path = (await context.params).path ?? [];
+    const [first, key, ...rest] = path;
+    if (first !== 'sites') return main.routes[method](request, context);
+    const own = key ? built.get(key) : undefined;
+    if (!own) return new Response('Not found.', { status: 404 });
+    return own.routes[method](request, { params: Promise.resolve({ path: rest }) });
+  };
+
+  /**
+   * Every admin screen: `/admin` (each person's first site), `/admin/login`,
+   * `/admin/network`, and each site's own under `/admin/<key>/…`.
+   */
+  async function Page({ params, searchParams }: Params) {
+    const [first, ...rest] = (await params).path ?? [];
+    if (!first) return network.Home({ query: flat((await searchParams) ?? {}) });
+    if (first === 'login' && rest.length === 0) return main.Page({ params: Promise.resolve({ path: ['login'] }), searchParams });
+    if (first === 'network' && rest.length === 0) return network.Screen();
+    const own = built.get(first);
+    if (!own) notFound();
+    // Defined in code but not in the database yet: the Network screen adds it.
+    if (!(await siteList()).some((site) => site.key === first)) redirect(`${adminRoot}/network`);
+    return own.Page({ params: Promise.resolve({ path: rest }), searchParams });
+  }
+
+  async function generateMetadata({ params }: Params): Promise<{ title: string }> {
+    const [first, ...rest] = (await params).path ?? [];
+    if (first === 'login' && rest.length === 0) return { title: 'Sign in' };
+    if (first === 'network' && rest.length === 0) return { title: 'Network' };
+    const own = first ? built.get(first) : undefined;
+    return own ? own.generateMetadata({ params: Promise.resolve({ path: rest }) }) : { title: 'Cera admin' };
+  }
+
+  /**
+   * Runs an admin action for the site it names: `shop:savePage` is the
+   * shop's savePage, checked against the person's role on the shop.
+   * `network:<name>` is one of the Network screen's.
+   */
+  async function runAction(name: string, args: unknown[]): Promise<unknown> {
+    const at = String(name).indexOf(':');
+    if (at === -1) return main.runAction(name, args);
+    const [key, action] = [name.slice(0, at), name.slice(at + 1)];
+    if (key === 'network') {
+      if (!Object.hasOwn(network.actions, action)) throw new Error(`Cera has no network action "${action}".`);
+      return (network.actions[action as keyof typeof network.actions] as (...callArguments: unknown[]) => Promise<unknown>)(...(Array.isArray(args) ? args : []));
+    }
+    const own = built.get(key);
+    if (!own) throw new Error(`Cera has no site "${key}".`);
+    return own.runAction(action, args);
+  }
+
+  return {
+    ...main,
+    Page,
+    generateMetadata,
+    runAction,
+    routes: { GET: dispatch('GET'), POST: dispatch('POST') },
+    site(key: string) {
+      const found = built.get(key);
+      if (!found) throw new Error(`createCera: no site "${key}". Defined: ${[...built.keys()].join(', ')}.`);
+      return found;
+    },
+    siteKeys: [...built.keys()],
+    siteList,
+  };
+}

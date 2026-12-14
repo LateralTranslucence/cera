@@ -10,6 +10,8 @@
  *
  * Hidden icons aren't offered by `search`, but `get` still draws them, so
  * pages that use one keep it. SVGs are cleaned again as they're read.
+ *
+ * With `site` (its id), only that site's icons.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { iconType } from '../icons/icon-type.ts';
@@ -25,11 +27,12 @@ interface IconRow {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function supabaseIcons(client: SupabaseClient, options: { draft: boolean; label?: string }): IconSet {
+export function supabaseIcons(client: SupabaseClient, options: { draft: boolean; label?: string; site?: string }): IconSet {
   const rows = async (ids?: readonly string[]): Promise<Array<IconRow & { live: boolean }>> => {
-    const query = options.draft
+    const every = options.draft
       ? client.from('cera_pages').select('id, title, boxes').eq('content_type', iconType.name)
       : client.from('cera_page_revisions').select('page_id, title, boxes').eq('content_type', iconType.name).eq('is_published', true);
+    const query = options.site ? every.eq('site_id', options.site) : every;
     const { data, error } = ids ? await (options.draft ? query.in('id', ids) : query.in('page_id', ids)) : await query;
     if (error) fail(error);
     const found = ((data ?? []) as Array<Omit<IconRow, 'id'> & { id?: string; page_id?: string }>).map((row) => ({ ...row, id: (row.id ?? row.page_id)! }));

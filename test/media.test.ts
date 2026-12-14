@@ -13,6 +13,7 @@ let viewer: string;
 let objects: Map<string, FakeObject>;
 let server: SupabaseClient;
 let anonymous: SupabaseClient;
+let library: SupabaseClient;
 
 const MEGABYTE = 1024 * 1024;
 
@@ -23,6 +24,8 @@ before(async () => {
   objects = new Map();
   server = fakeSupabase(db, 'service_role', {}, objects);
   anonymous = fakeSupabase(db, 'anon');
+  // The library as the site's staff read it.
+  library = fakeSupabase(db, 'authenticated', { sub: viewer });
 });
 
 /** Prepares, "uploads" (what Storage would hold afterward), and finishes. */
@@ -76,17 +79,20 @@ test('upload records the file with what Storage reports, and the library lists i
   const [row] = await queryAs(db, 'service_role', 'select created_by from public.cera_media where path = $1', [path]);
   assert.equal(row?.created_by, editor);
 
-  // Anyone can read the library (the files are public), newest first.
+  // The site's staff read the library, newest first.
   const video = await upload('Rover clip.mp4', 'video/mp4', 5 * MEGABYTE);
   assert.equal(video.result.ok, true);
-  const all = await listMedia(anonymous);
+  const all = await listMedia(library);
   assert.deepEqual(all.slice(0, 2).map((media) => media.path), [video.path, path]);
-  assert.deepEqual((await listMedia(anonymous, { kinds: ['video'] })).map((media) => media.path), [video.path]);
-  assert.deepEqual((await listMedia(anonymous, { search: 'ORBIT' })).map((media) => media.path), [path]);
-  assert.deepEqual((await listMedia(anonymous, { search: 'olympus mons' })).map((media) => media.path), [path]);
+  assert.deepEqual((await listMedia(library, { kinds: ['video'] })).map((media) => media.path), [video.path]);
+  assert.deepEqual((await listMedia(library, { search: 'ORBIT' })).map((media) => media.path), [path]);
+  assert.deepEqual((await listMedia(library, { search: 'olympus mons' })).map((media) => media.path), [path]);
   // LIKE wildcards in a search are literal.
-  assert.deepEqual(await listMedia(anonymous, { search: '%' }), []);
-  assert.equal((await listMedia(anonymous, { limit: 1 })).length, 1);
+  assert.deepEqual(await listMedia(library, { search: '%' }), []);
+  assert.equal((await listMedia(library, { limit: 1 })).length, 1);
+  // The files are public, but the library isn't: visitors and people without a role on the site get nothing.
+  assert.deepEqual(await listMedia(anonymous), []);
+  assert.deepEqual(await listMedia(fakeSupabase(db, 'authenticated', { sub: crypto.randomUUID() })), []);
 });
 
 test('finish trusts Storage, not the browser: a disallowed object is deleted', async () => {
@@ -166,7 +172,7 @@ test('update changes only the library alt text, and checks the role', async () =
   const changed = await updateMedia(server, { id: item.id, alt: '  Gale crater  ' }, { userId: editor });
   assert.equal(changed.ok, true, JSON.stringify(changed));
   if (changed.ok) assert.deepEqual(changed.item, { ...item, alt: 'Gale crater' });
-  assert.deepEqual((await listMedia(anonymous, { search: 'gale crater' })).map((media) => media.id), [item.id]);
+  assert.deepEqual((await listMedia(library, { search: 'gale crater' })).map((media) => media.id), [item.id]);
 
   const cleared = await updateMedia(server, { id: item.id, alt: '   ' }, { userId: editor });
   assert.equal(cleared.ok && cleared.item.alt, undefined);
@@ -223,7 +229,7 @@ test('delete refuses a file a page uses, and removes an unused one from the libr
   assert.equal(objects.has(unused.path), true);
   assert.deepEqual(await deleteMedia(server, unused.id, { userId: editor }), { ok: true });
   assert.equal(objects.has(unused.path), false);
-  assert.deepEqual((await listMedia(anonymous, { search: 'unused' })).map((media) => media.id), []);
+  assert.deepEqual((await listMedia(library, { search: 'unused' })).map((media) => media.id), []);
   const again = await deleteMedia(server, unused.id, { userId: editor });
   assert.equal(again.ok, false);
   if (!again.ok) assert.match(again.message, /isn’t in the library/);
@@ -242,9 +248,9 @@ test('the library pages past its newest files, and lists the files no page uses'
   const first = await uploaded('paging-1.png');
   await db.query(`update public.cera_media set created_at = now() - interval '1 hour' where id = $1`, [first.id]);
   const second = await uploaded('paging-2.png');
-  const [newest] = await listMedia(anonymous, { search: 'paging', limit: 1 });
+  const [newest] = await listMedia(library, { search: 'paging', limit: 1 });
   assert.equal(newest?.id, second.id);
-  assert.deepEqual((await listMedia(anonymous, { search: 'paging', limit: 1, before: newest!.createdAt })).map((media) => media.id), [first.id]);
+  assert.deepEqual((await listMedia(library, { search: 'paging', limit: 1, before: newest!.createdAt })).map((media) => media.id), [first.id]);
 
   const staff = fakeSupabase(db, 'authenticated', { sub: viewer, app_metadata: { cera_role: 'viewer' } });
   await savePanels(crypto.randomUUID(), 'paging-page', [{ id: 'p1', type: 'cera/featured-media', v: 1, data: { media: { id: first.id, path: first.path, kind: 'image' } } }], { publish: false, version: 0 });

@@ -1,6 +1,7 @@
 /**
  * Putting the site online: a hosted Supabase project with Cera's database, an
- * admin account, and a Vercel project with the site's settings. The steps
+ * admin account, and a Vercel project with the site's settings and the
+ * domains of its sites. The steps
  * run the Supabase and Vercel command-line tools as the person running them
  * (`supabase login`, `vercel login`), so this file holds no credentials.
  *
@@ -27,7 +28,10 @@ export interface Io {
   /** Waits, between checks on a project being set up. */
   wait(milliseconds: number): Promise<void>;
   /** Creates the admin account with the project's secret key. */
-  createAdmin(env: { url: string; secretKey: string }, email: string): Promise<{ ok: true; password: string } | { ok: false; message: string }>;
+  /** `password`: the new account's temporary one; none when the email had an account already. */
+  createAdmin(env: { url: string; secretKey: string }, email: string): Promise<{ ok: true; password?: string } | { ok: false; message: string }>;
+  /** The domains of the install's sites, from the project's database (cera_site_domains). */
+  siteDomains(env: { url: string; secretKey: string }): Promise<string[]>;
 }
 
 export interface GoLiveOptions {
@@ -223,7 +227,11 @@ export async function goLive(options: GoLiveOptions, io: Io): Promise<boolean> {
       if (admin.ok) {
         env.set('CERA_ADMIN_EMAIL', email);
         save();
-        io.say(`   Made ${email} an admin. Temporary password, shown once: ${admin.password}\n   Change it under Account after signing in.`);
+        io.say(
+          admin.password
+            ? `   Made ${email} an admin. Temporary password, shown once: ${admin.password}\n   Change it under Account after signing in.`
+            : `   Made ${email} an admin. The account existed already and keeps its password.`,
+        );
       } else io.say(`   ${admin.message}`);
     } else if (email) io.say(`   would make ${email} an admin, with a temporary password shown once`);
   }
@@ -257,6 +265,20 @@ export async function goLive(options: GoLiveOptions, io: Io): Promise<boolean> {
     return false;
   }
   io.say(`   ${vercelSettings(env).length} settings ${dry ? 'would be added' : 'added'} for production and previews.`);
+
+  // The sites' own domains (several sites in one install): each has to be on the Vercel project to reach it.
+  const domains = dry ? [] : await io.siteDomains({ url: env.get('NEXT_PUBLIC_SUPABASE_URL')!, secretKey: env.get('SUPABASE_SECRET_KEY')! }).catch(() => [] as string[]);
+  if (dry) io.say(`   would run: ${[vercel, ...vercelArgs, 'domains', 'add', '<each site’s domain>', options.name].join(' ')}`);
+  const refused: string[] = [];
+  for (const domain of domains) {
+    // Adding one the project already has fails too, so a refusal is reported, not fatal.
+    if (!(await change(vercel!, [...vercelArgs, 'domains', 'add', domain, options.name])).ok) refused.push(domain);
+  }
+  if (domains.length) {
+    const added = domains.filter((domain) => !refused.includes(domain));
+    if (added.length) io.say(`   Domains added to the project: ${added.join(', ')}. Point each one’s DNS at Vercel (\`vercel domains inspect <domain>\` shows the records).`);
+    if (refused.length) io.say(`   Vercel didn’t add: ${refused.join(', ')}. They may be on the project already; check Settings → Domains.`);
+  }
   if (dry || yes(await io.ask('   Deploy to production now? (y/n)', { default: 'y' }))) {
     if (!(await change(vercel!, [...vercelArgs, 'deploy', '--prod'], { show: true })).ok) {
       io.say('   The deploy failed (see above).');

@@ -16,7 +16,8 @@
     "seed": "node --env-file=.env.local --conditions=source --import tsx scripts/seed.ts",
     "import:devo": "node --env-file=.env.local --conditions=source --import tsx scripts/import-developers-only.ts",
     "dev:site": "next dev --port 3100",
-    "go-live": "node --conditions=source --import tsx scripts/go-live.ts"
+    "go-live": "node --conditions=source --import tsx scripts/go-live.ts",
+    "add-site": "node --env-file-if-exists=.env.local --conditions=source --import tsx scripts/add-site.ts"
   },
   "dependencies": {
     "@lateraltranslucence/cera": "file:../..",

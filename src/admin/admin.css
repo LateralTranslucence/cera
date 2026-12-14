@@ -190,6 +190,14 @@ html:has(.cera-admin[data-theme='dark']) { background: #1C1A16; color-scheme: da
 .cera-admin .cera-menu a, .cera-menu button { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font-size: 14px; text-decoration: none; text-align: left; cursor: pointer; width: 100%; }
 .cera-menu a:hover, .cera-menu button:hover { background: var(--surface-sunken); }
 .cera-menu form { margin: 0; }
+/* The site switcher: the user chip's shape, at the top, with its menu below it. */
+.cera-user.cera-site { margin-top: 0; padding-top: 0; border-top: 0; }
+.cera-site .cera-menu { top: calc(100% + 4px); bottom: auto; max-height: 60vh; overflow-y: auto; }
+.cera-site__mark { display: inline-flex; align-items: center; justify-content: center; }
+.cera-site__only { cursor: default; }
+.cera-site__only:hover { background: transparent; }
+.cera-site .cera-user__button > svg:last-child { margin-left: auto; flex: none; color: var(--ink-muted); transform: rotate(90deg); }
+.cera-admin .cera-site .cera-menu a[aria-current] { font-weight: 600; background: var(--surface-sunken); }
 
 /* Tooltips for the collapsed sidebar below. */
 .cera-nav__tip { display: none; }
@@ -212,6 +220,7 @@ html:has(.cera-admin[data-theme='dark']) { background: #1C1A16; color-scheme: da
   .cera-admin a.cera-nav__link { position: relative; justify-content: center; padding: 0; }
   .cera-user__button { position: relative; justify-content: center; padding: 8px 0; }
   .cera-user .cera-menu { right: auto; width: 220px; }
+  .cera-site .cera-user__button > svg:last-child { display: none; }
   .cera-nav__tip {
     display: block; position: absolute; z-index: 30; left: calc(100% + 12px); top: 50%; translate: 0 -50%;
     padding: 4px 10px; border-radius: 6px; background: var(--ink); color: var(--surface);
@@ -249,6 +258,7 @@ html:has(.cera-admin[data-theme='dark']) { background: #1C1A16; color-scheme: da
 .cera-admin .cera-sidebar.is-open a.cera-nav__link { justify-content: flex-start; padding: 0 12px; }
 .cera-sidebar.is-open .cera-user__button { justify-content: flex-start; padding: 8px 12px; }
 .cera-sidebar.is-open .cera-user .cera-menu { right: 0; width: auto; }
+.cera-sidebar.is-open .cera-site .cera-user__button > svg:last-child { display: block; }
 .cera-sidebar.is-open .cera-nav__tip { display: none; }
 
 /* Screens that aren't the editor: a padded column. */
@@ -605,6 +615,12 @@ html:has(.cera-admin[data-theme='dark']) { background: #1C1A16; color-scheme: da
 /* People (UsersManager) */
 .cera-users__add { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) auto; gap: 12px; align-items: end; }
 @media (max-width: 640px) { .cera-users__add { grid-template-columns: 1fr; } }
+/* The Network screen: one form per site. */
+.cera-network__site { display: grid; gap: 12px; justify-items: start; max-width: 560px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.cera-network__site > .cera-inline { justify-self: stretch; }
+.cera-network__site h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 16px; line-height: 24px; }
+.cera-network .cera-users__add { grid-template-columns: minmax(0, 320px) auto; justify-content: start; margin-top: 16px; }
+@media (max-width: 640px) { .cera-network .cera-users__add { grid-template-columns: 1fr; } }
 .cera-users__created { display: grid; gap: 6px; }
 .cera-users__created p { margin: 0; }
 .cera-users__password { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
