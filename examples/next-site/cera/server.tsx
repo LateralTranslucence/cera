@@ -10,24 +10,34 @@ import 'server-only';
  * The files in app/ that put it on the site:
  * - app/(site)/[[...path]]/page.tsx: every page (cera.SitePage), by its type's view;
  * - app/(site)/layout.tsx: the site's frame, with its menus (cera.loadMenu) and the preview banner;
- * - app/admin/[[...path]]/page.tsx: every admin screen (cera.Page);
+ * - app/admin/[[...path]]/page.tsx: every admin screen (cera.Page), each site's under its key;
  * - app/admin/layout.tsx: the admin's fonts and CSS;
  * - app/api/cera/[...path]/route.ts: forms, search, preview, cleanup, the CSV export, signing out (cera.routes).
+ *
+ * This install has two sites: the main one (`default`, in app/(site)/) and
+ * the Handbook (cera/sites/handbook/ and app/sites/handbook/, served at
+ * /handbook), which `npm run add-site -- handbook` made. Each has its own
+ * content types and its own admin (/admin/default, /admin/handbook).
  *
  * Supabase's address and keys come from the environment (.env.example).
  * Admin pages (cera/pages) get Cera's Team screen; `screens` and `items`
  * would add this site's own.
  */
-import { createCera } from '@lateraltranslucence/cera/next';
+import { createCera, defineSite } from '@lateraltranslucence/cera/next';
 import { smtpMail } from '@lateraltranslucence/cera/smtp';
 import { LandingPageView } from '../components/LandingPageView.tsx';
 import { CeraAdminClient } from './admin-client.tsx';
 import { contentTypes } from './index.ts';
+import { HandbookAdminClient } from './sites/handbook/admin-client.tsx';
+import { handbookTypes } from './sites/handbook/index.ts';
 
 export const cera = createCera({
-  contentTypes,
-  // Simple pages use Cera's view; landing pages this site's, for their CSS class.
-  views: { landing_page: LandingPageView },
+  // Each site has its own content types, views and folder in app/ (app/sites/<key>/); the default site's is app/(site)/.
+  sites: [
+    // Simple pages use Cera's view; landing pages this site's, for their CSS class.
+    defineSite({ key: 'default', contentTypes, views: { landing_page: LandingPageView } }),
+    defineSite({ key: 'handbook', contentTypes: handbookTypes, Client: HandbookAdminClient }),
+  ],
   Client: CeraAdminClient,
   // Forms' alerts and confirmations (their private Email box) and approval notices, by SMTP (SMTP_URL).
   mail: smtpMail(),

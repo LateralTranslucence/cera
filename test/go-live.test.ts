@@ -12,7 +12,7 @@ const KEYS = JSON.stringify([
 ]);
 
 /** A fake terminal: answers questions in order, records commands, and answers them from `responses`. */
-function fakeIo(answers: string[], responses: (command: string, args: string[]) => Partial<RunResult> | undefined = () => undefined, files: Record<string, string> = {}) {
+function fakeIo(answers: string[], responses: (command: string, args: string[]) => Partial<RunResult> | undefined = () => undefined, files: Record<string, string> = {}, domains: string[] = []) {
   const commands: Array<{ line: string; input?: string }> = [];
   const said: string[] = [];
   const questions: string[] = [];
@@ -35,6 +35,7 @@ function fakeIo(answers: string[], responses: (command: string, args: string[]) 
       admins.push(email);
       return { ok: true, password: 'Temp-Password-123' };
     },
+    siteDomains: async () => domains,
   };
   return { io, commands, said, questions, admins, files };
 }
@@ -144,4 +145,28 @@ test('it stops early, saying what to do: not signed in, or Vercel refusing a set
 
 test('settings left empty (no email server) aren’t sent to Vercel', () => {
   assert.deepEqual(vercelSettings(new Map([['SMTP_URL', ''], ['CRON_SECRET', 'c']])).map((setting) => setting.name), ['CRON_SECRET']);
+});
+
+test('the sites’ domains are added to the Vercel project, and a refusal doesn’t stop the deploy', async () => {
+  const fake = fakeIo(
+    ['abcdefghijklmnop', 'y', '', 'me@example.com', 'y', 'y'],
+    (command, args) => (command === 'vercel' && args.includes('www.shop.example.com') ? { ok: false, stderr: 'already assigned' } : supabase(command, args)),
+    {},
+    ['shop.example.com', 'www.shop.example.com'],
+  );
+  assert.equal(await goLive(options, fake.io), true);
+  const lines = fake.commands.map((command) => command.line);
+  const first = lines.indexOf('vercel domains add shop.example.com my-site');
+  assert.ok(first > lines.findIndex((line) => line.startsWith('vercel env add')), lines.join('\n'));
+  assert.equal(lines[first + 1], 'vercel domains add www.shop.example.com my-site');
+  assert.equal(lines[first + 2], 'vercel deploy --prod');
+  const shown = fake.said.join('\n');
+  assert.match(shown, /Domains added to the project: shop\.example\.com\./);
+  assert.match(shown, /Vercel didn’t add: www\.shop\.example\.com/);
+
+  // A dry run reads no database and says what it would do.
+  const dry = fakeIo(['', '', '', '', 'me@example.com'], supabase, {}, ['shop.example.com']);
+  assert.equal(await goLive({ ...options, dryRun: true }, dry.io), true);
+  assert.ok(dry.said.join('\n').includes('would run: vercel domains add <each site’s domain> my-site'));
+  assert.ok(!dry.commands.some((command) => command.line.includes('domains add')));
 });

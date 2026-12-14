@@ -9,7 +9,9 @@
  * 3. The site's settings in .env.hosted: the project's keys, a preview and a
  *    cron secret, and an SMTP server if you want emails.
  * 4. The first admin account, with a temporary password shown once.
- * 5. A Vercel project with those settings, and a production deploy.
+ * 5. A Vercel project with those settings and the sites' domains (when the
+ *    install has several sites with domains of their own), and a
+ *    production deploy.
  *
  * Needs the Supabase CLI signed in (`npx supabase login`), and for step 5 the
  * Vercel CLI (`npx vercel login`). Running it again picks up where it
@@ -19,7 +21,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { createClient } from '@supabase/supabase-js';
-import { createCeraUser } from '@lateraltranslucence/cera/supabase';
+import { createCeraUser, listSites } from '@lateraltranslucence/cera/supabase';
 import { goLive, type Io } from '../lib/go-live.ts';
 
 const site = JSON.parse(readFileSync('package.json', 'utf8')) as { name: string };
@@ -77,6 +79,10 @@ const io: Io = {
     // The install's first account: an admin of the default site and of every site added later.
     const result = await createCeraUser(service, { email, role: 'admin' }, { networkAdmin: true });
     return result.ok ? { ok: true, password: result.password } : { ok: false, message: result.message };
+  },
+  async siteDomains(env) {
+    const service = createClient(env.url, env.secretKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    return (await listSites(service)).flatMap((each) => each.domains);
   },
 };
 

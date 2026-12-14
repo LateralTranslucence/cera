@@ -65,6 +65,22 @@ To put a new site online, run `npm run go-live` in it: it creates (or uses) a Su
 
 A site made that way depends on the released `@lateraltranslucence/cera`; update it with `npm install @lateraltranslucence/cera@latest` and copy in any new migrations.
 
+## Several sites in one install
+
+One deployment and one database can serve several sites, each with its own content types, pages, media, people and design (HANDOFF.md, decision 53). In a site:
+
+```bash
+npm run add-site -- shop
+```
+
+That writes the site's files (`cera/sites/shop/` and `app/sites/shop/`), defines it in `cera/server.tsx` (`defineSite`, in `createCera`'s `sites`), and adds its row to the local database. The site is at `/shop` and its admin at `/admin/shop`; the first site's admin moves to `/admin/default`. `--domain shop.example.com` gives it a domain, `--prefix` another path, `--no-prefix` none.
+
+- **Addresses:** a site is reached by its domain when it has one, otherwise under its path prefix on the first site's address. On localhost and preview deployments every site answers to its prefix or key.
+- **People:** a role is per site. A network admin is an admin of every site, and sets sites' names, prefixes and domains at `/admin/network`.
+- **Going live:** deploy, then `npm run go-live` adds the sites' domains to the Vercel project. Point each domain's DNS at Vercel.
+
+A site is added in code, not from the admin. An install with one site needs none of this and works as before.
+
 ## Releasing
 
 Both packages, `@lateraltranslucence/cera` and `create-cera`, are published publicly to npm (MIT) by `.github/workflows/release.yml` when a version tag is pushed. Tag a commit on `main`:

@@ -1,0 +1,236 @@
+/**
+ * Adding another site to this install (`npm run add-site -- shop`): the
+ * files a site needs, and the change to cera/server.tsx that defines it.
+ *
+ * A site is its content types and browser wrapper (cera/sites/<key>/) and
+ * its own folder in app/ (app/sites/<key>/: layout, styles and the route
+ * that serves its pages). Everything here is text in, text out, so the
+ * script (scripts/add-site.ts) only reads, writes and adds the database row.
+ */
+
+const KEY = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+/** Keys that are addresses of the admin's own (createCera refuses them too). */
+const TAKEN = new Set(['login', 'network']);
+
+/** Why this can't be a site's key, or null when it can. */
+export function keyProblem(key: string): string | null {
+  if (!KEY.test(key)) return `"${key}" can't be a site's key. Use lowercase letters, digits and hyphens, like shop or my-shop.`;
+  if (TAKEN.has(key)) return `"${key}" is one of the admin's own addresses. Pick another key.`;
+  if (key === 'default') return 'The default site is the one this install started with. Pick another key.';
+  return null;
+}
+
+/** my-shop → myShop, for names in code. A key that starts with a digit gets `site` in front. */
+export function camel(key: string): string {
+  const name = key.replace(/-([a-z0-9])/g, (_, letter: string) => letter.toUpperCase());
+  return /^[0-9]/.test(name) ? `site${name}` : name;
+}
+
+const pascal = (key: string) => camel(key).replace(/^./, (letter) => letter.toUpperCase());
+
+/** my-shop → My shop, the name a site starts with. */
+export function nameFromKey(key: string): string {
+  return key.replace(/-/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
+}
+
+/** The new site's files, by path from the site's root. */
+export function siteFiles(key: string, name = nameFromKey(key)): Record<string, string> {
+  const types = `${camel(key)}Types`;
+  const Client = `${pascal(key)}AdminClient`;
+  const site = camel(key) === 'cera' ? 'thisSite' : camel(key);
+  return {
+    [`cera/sites/${key}/index.ts`]: `/**
+ * The ${name} site's content types, in its admin sidebar's order. They are
+ * this site's own: change them without touching the other sites'. One with
+ * a \`route\` also needs a view (\`views\` in its defineSite, cera/server.tsx).
+ */
+import { menuType } from '@lateraltranslucence/cera/menus';
+import { landingPage, simplePage } from '@lateraltranslucence/cera/pages';
+
+export const ${types} = [landingPage, simplePage, menuType] as const;
+`,
+    [`cera/sites/${key}/admin-client.tsx`]: `'use client';
+/**
+ * The ${name} site's admin in the browser: the package's AdminClient with
+ * this site's content types (they hold functions, so the browser imports
+ * them itself). The server action is the install's one.
+ */
+import { AdminClient, type AdminScreenProps } from '@lateraltranslucence/cera/admin';
+import { ceraAction } from '../../actions.ts';
+import { backgroundColors } from '../../index.ts';
+import { ${types} } from './index.ts';
+
+export function ${Client}(props: AdminScreenProps) {
+  return <AdminClient {...props} contentTypes={${types}} colors={backgroundColors} action={ceraAction} />;
+}
+`,
+    [`app/sites/${key}/layout.tsx`]: `import type { ReactNode } from 'react';
+import { NavMenu } from '@lateraltranslucence/cera/next';
+import { cera } from '@/cera/server.tsx';
+// Cera's structural styles, then this site's own look.
+import '@lateraltranslucence/cera/site.css';
+import './site.css';
+
+const ${site} = cera.site('${key}');
+
+export const metadata = { title: { default: ${JSON.stringify(name)}, template: ${JSON.stringify(`%s · ${name}`)} } };
+
+/**
+ * The ${name} site's frame: its own header, menu (the menu with the ID
+ * \`main\` in this site's admin) and styles. Requests reach this folder
+ * through the proxy, by the site's domain or path prefix; \`href\` gives
+ * links the right start for either.
+ */
+export default async function ${pascal(key)}Layout({ children }: { children: ReactNode }) {
+  const [menu, home] = await Promise.all([${site}.loadMenu('main'), ${site}.href('/')]);
+  return (
+    <div className="site-${key}">
+      <${site}.PreviewBanner />
+      <header className="site-${key}__nav">
+        <a href={home} className="site-${key}__brand">
+          ${name.replace(/[{}<>]/g, '')}
+        </a>
+        <NavMenu links={menu} label="Main" className="site-${key}__menu" />
+      </header>
+      {children}
+    </div>
+  );
+}
+`,
+    [`app/sites/${key}/[[...path]]/page.tsx`]: `// Every page of the ${name} site, at the addresses its content types' routes
+// give them, each by its type's view.
+import { cera } from '@/cera/server.tsx';
+
+const ${site} = cera.site('${key}');
+
+export default ${site}.SitePage;
+export const generateMetadata = ${site}.siteMetadata;
+export const dynamic = 'force-dynamic';
+`,
+    [`app/sites/${key}/site.css`]: `/*
+ * The ${name} site's own look, over Cera's structural styles. Everything is
+ * under .site-${key}, so it can't leak into another site.
+ */
+body { margin: 0; }
+.site-${key} { min-height: 100vh; background: #f6f7f9; color: #14181f; font: 17px/1.6 system-ui, sans-serif; }
+.site-${key} a { color: #1f5fbf; }
+.site-${key} h1, .site-${key} h2, .site-${key} h3 { line-height: 1.2; }
+.site-${key} .rich-text > * + *, .site-${key} .panel__copy > * + * { margin-top: 1em; }
+.site-${key} .draft-banner { background: #1f5fbf; color: #fff; padding: 8px 16px; font-size: 14px; text-align: center; }
+.site-${key} .draft-banner a { color: inherit; font-weight: 600; }
+.site-${key}__nav { display: flex; gap: 20px; align-items: center; max-width: 1080px; margin: 0 auto; padding: 16px; }
+.site-${key}__brand { margin-right: auto; font-weight: 700; color: inherit; text-decoration: none; }
+.site-${key}__menu .cera-menu__list { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: center; }
+.site-${key}__menu .cera-menu__link { padding: 6px 4px; color: inherit; text-decoration: none; }
+.site-${key} .hero { padding: 64px 16px; }
+`,
+  };
+}
+
+/** The lines that define the site in cera/server.tsx: its imports, and its defineSite. */
+export function siteDefinition(key: string): { imports: string[]; define: string } {
+  return {
+    imports: [
+      `import { ${pascal(key)}AdminClient } from './sites/${key}/admin-client.tsx';`,
+      `import { ${camel(key)}Types } from './sites/${key}/index.ts';`,
+    ],
+    define: `defineSite({ key: '${key}', contentTypes: ${camel(key)}Types, Client: ${pascal(key)}AdminClient }),`,
+  };
+}
+
+export type Wired = { ok: true; source: string; already?: boolean } | { ok: false; instructions: string };
+
+/**
+ * cera/server.tsx with the site defined. An install with one site
+ * (`createCera({ contentTypes, views, … })`) becomes one with several, its
+ * own site as `default`. A file too different from the one Cera wrote is
+ * left alone, with the change to make by hand.
+ */
+export function wireSite(source: string, key: string): Wired {
+  const { imports, define } = siteDefinition(key);
+  if (new RegExp(`key:\\s*['"]${key}['"]`).test(source)) return { ok: true, source, already: true };
+  const byHand: Wired = {
+    ok: false,
+    instructions: [
+      'cera/server.tsx doesn’t look the way Cera wrote it, so it wasn’t changed. Add these imports:',
+      ...imports.map((line) => `  ${line}`),
+      'and define the site in createCera’s `sites` (import defineSite from @lateraltranslucence/cera/next). With one site so far, `contentTypes` and `views` move into the default site:',
+      '  sites: [',
+      "    defineSite({ key: 'default', contentTypes, views: { … } }),",
+      `    ${define}`,
+      '  ],',
+    ].join('\n'),
+  };
+
+  let next = source;
+  if (/\bsites:\s*\[/.test(next)) {
+    // Several sites already: one more, last in the list.
+    const list = /(\bsites:\s*\[[\s\S]*?\n)([ \t]*)\],/.exec(next);
+    if (!list) return byHand;
+    next = next.replace(list[0], `${list[1]}${list[2]}  ${define}\n${list[2]}],`);
+  } else {
+    // One site: its content types and views become the default site's.
+    const single = /createCera\(\{\n([ \t]*)contentTypes,\n((?:[ \t]*\/\/[^\n]*\n)*)[ \t]*views:\s*(\{[^{}]*\}),\n/.exec(next);
+    if (!single) return byHand;
+    const [whole, indent = '', comments = '', views = '{}'] = single;
+    next = next.replace(
+      whole,
+      `createCera({\n${indent}// Each site has its own content types, views and folder in app/ (app/sites/<key>/); the default site's is app/(site)/.\n${indent}sites: [\n${comments.replace(/^[ \t]*(?=\/\/)/gm, `${indent}  `)}${indent}  defineSite({ key: 'default', contentTypes, views: ${views} }),\n${indent}  ${define}\n${indent}],\n`,
+    );
+  }
+
+  // defineSite, from the package the file already imports createCera from.
+  if (!/\bdefineSite\b[^;]*from '@lateraltranslucence\/cera\/next'/.test(next)) {
+    const before = next;
+    next = next.replace(/import \{([^}]*)\bcreateCera\b([^}]*)\} from '@lateraltranslucence\/cera\/next';/, (_, first: string, rest: string) => `import {${first}createCera, defineSite${rest}} from '@lateraltranslucence/cera/next';`);
+    if (next === before) return byHand;
+  }
+  // The site's imports, after the file's last import.
+  const lastImport = [...next.matchAll(/^import [^\n]*;\n/gm)].pop();
+  if (!lastImport) return byHand;
+  const at = lastImport.index + lastImport[0].length;
+  next = `${next.slice(0, at)}${imports.join('\n')}\n${next.slice(at)}`;
+  return { ok: true, source: next };
+}
+
+/** What the script was asked: the key, and the site's name and addresses. */
+export interface AddSiteRequest {
+  key: string;
+  name: string;
+  /** Null: reached by its domains only. */
+  pathPrefix: string | null;
+  domains: string[];
+}
+
+/** `shop --name "The Shop" --prefix store --domain shop.example.com --no-prefix` as a request, or what's wrong with it. */
+export function parseAddSite(args: readonly string[]): AddSiteRequest | { error: string } {
+  let key: string | undefined;
+  let name: string | undefined;
+  let pathPrefix: string | null | undefined;
+  const domains: string[] = [];
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index]!;
+    const value = () => args[++index];
+    if (arg === '--name') name = value();
+    else if (arg === '--prefix') pathPrefix = (value() ?? '').replace(/^\/+|\/+$/g, '').toLowerCase();
+    else if (arg === '--no-prefix') pathPrefix = null;
+    else if (arg === '--domain') domains.push((value() ?? '').trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/\/.*$/, ''));
+    else if (arg.startsWith('--')) return { error: `Unknown option ${arg}.` };
+    else if (key === undefined) key = arg;
+    else return { error: `One site at a time: "${key}" and "${arg}" were both given.` };
+  }
+  if (!key) return { error: 'Name the site: npm run add-site -- shop' };
+  const problem = keyProblem(key);
+  if (problem) return { error: problem };
+  if (pathPrefix === undefined) pathPrefix = key;
+  if (pathPrefix !== null && (!KEY.test(pathPrefix) || ['admin', 'api', 'sites'].includes(pathPrefix))) return { error: `"${pathPrefix}" can't be a path prefix. Use lowercase letters, digits and hyphens; not admin, api or sites.` };
+  if (domains.some((domain) => !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/.test(domain))) return { error: 'A domain is a host like shop.example.com, without a port or a path.' };
+  if (pathPrefix === null && domains.length === 0) return { error: 'With --no-prefix the site needs a --domain: otherwise nothing leads to it.' };
+  return { key, name: name?.trim() || nameFromKey(key), pathPrefix, domains: [...new Set(domains)] };
+}
+
+export const ADD_SITE_USAGE = `Usage: npm run add-site -- <key> [--name "The Shop"] [--prefix store | --no-prefix] [--domain shop.example.com]…
+
+Adds a site to this install: its files (cera/sites/<key>/ and app/sites/<key>/), its definition in
+cera/server.tsx, and its row in the database the env file points at. By default it is served at /<key>.
+A domain also has to be added to the hosting project; \`npm run go-live\` does that for Vercel.`;
