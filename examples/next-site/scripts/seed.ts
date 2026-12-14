@@ -386,7 +386,7 @@ const handbookPages: StoredPage[] = [
     slug: 'home',
     title: 'Handbook',
     boxes: {
-      hero: { title: 'The handbook', copy: '<p>A second site in the same install: its own pages, menu, media, people and design, from the same deployment and database.</p>', ctas: [{ text: 'How it works', url: 'how-it-works' }] },
+      hero: { title: 'The handbook', copy: '<p>A second site in the same install: its own pages, menu, media, people and design, from the same deployment and database.</p>' },
       seo: { description: 'A second site in one Cera install.' },
     },
     panels: [

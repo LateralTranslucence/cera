@@ -122,7 +122,7 @@ body { margin: 0; }
 .site-${key}__brand { margin-right: auto; font-weight: 700; color: inherit; text-decoration: none; }
 .site-${key}__menu .cera-menu__list { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: center; }
 .site-${key}__menu .cera-menu__link { padding: 6px 4px; color: inherit; text-decoration: none; }
-.site-${key} .hero { padding: 64px 16px; }
+.site-${key} .hero, .site-${key} .panel { max-width: 1080px; margin: 0 auto; padding: 48px 16px; }
 `,
   };
 }

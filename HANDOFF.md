@@ -385,7 +385,7 @@ test/
     - **Not WordPress Multisite's:** creating a site from the admin (kept in code, above), themes shared between sites, public sign-up, upload quotas, archiving a site, content shared across sites.
     - **Not done:** `cera_publish_due` doesn't say which sites it published on, so a scheduled publish clears every site's cache; a network admin can remove a site's last admin; nothing deletes a site.
     - **Updating an install to this version:** apply the two migrations. One-site installs need nothing else, except code that imported `ceraRoleOf` (gone: use `getOwnRole`) or read `app_metadata.cera_role`.
-    - **Checked:** by tests only (PGlite and plain Node), not yet in a browser or against a hosted project.
+    - **Checked** (2026-12-14, in a browser against a local stack, both migrations applied from empty): both sites' pages by prefix and by a domain (`handbook.localhost`) with their own menus, links and design; the switcher; the Network screen saving a domain; adding a person to one site only, who lands on that site and is sent back from the other site's admin and from the Network screen; a draft, its preview and a publish on the second site, live at once on both addresses. Not checked: media uploads on a second site, upgrading a database that has content, a hosted project, and `go-live`'s domain step against Vercel.
 
 ## Pattern: keep fields in their own file
 
