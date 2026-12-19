@@ -19,7 +19,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
-import { ADD_SITE_USAGE, parseAddSite, siteFiles, wireSite } from '../lib/add-site.ts';
+import { ADD_SITE_USAGE, devPort, parseAddSite, siteFiles, wireSite } from '../lib/add-site.ts';
 
 const args = process.argv.slice(2);
 if (args.includes('--help') || args.includes('-h')) {
@@ -82,9 +82,11 @@ if (!url || !secret) {
   inDatabase = true;
 }
 
+const packageFile = join(root, 'package.json');
+const local = `http://localhost:${devPort(existsSync(packageFile) ? readFileSync(packageFile, 'utf8') : '')}`;
 console.log(`
 ${name} is defined.${inDatabase ? '' : ' Its database row is still to add: run this again with database settings, or use the admin’s Network screen.'}
-- Locally: ${pathPrefix ? `http://localhost:3100/${pathPrefix}` : `http://localhost:3100/${key}`}, admin at http://localhost:3100/admin/${key}.
+- Locally: ${local}/${pathPrefix ?? key}, admin at ${local}/admin/${key}.
 - Network admins can open its admin already. Give other people a role on it under People.
 - Its content types are in cera/sites/${key}/index.ts, its layout and styles in app/sites/${key}/.${domains.length ? `\n- ${domains.join(', ')}: also add ${domains.length > 1 ? 'them' : 'it'} to the hosting project (\`npm run go-live\` does that for Vercel) and point DNS there.` : ''}
 - Deploy for the site to exist online.`);

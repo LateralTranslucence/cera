@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { camel, keyProblem, nameFromKey, parseAddSite, siteFiles, wireSite } from '../examples/next-site/lib/add-site.ts';
+import { camel, devPort, keyProblem, nameFromKey, parseAddSite, siteFiles, wireSite } from '../examples/next-site/lib/add-site.ts';
 
 const repo = join(import.meta.dirname, '..');
 const example = join(repo, 'examples', 'next-site');
@@ -93,4 +93,19 @@ test('a server.tsx Cera didn’t write is left alone, with the change to make', 
   if (wired.ok) return;
   assert.match(wired.instructions, /defineSite\(\{ key: 'shop', contentTypes: shopTypes, Client: ShopAdminClient \}\),/);
   assert.match(wired.instructions, /import \{ shopTypes \} from '\.\/sites\/shop\/index\.ts';/);
+});
+
+test('the addresses add-site prints use the site’s own dev port', () => {
+  const withDev = (dev: string) => JSON.stringify({ scripts: { dev } });
+  assert.equal(devPort(withDev('next dev --port 3101')), 3101);
+  assert.equal(devPort(withDev('next dev -p 4000 --turbopack')), 4000);
+  assert.equal(devPort(withDev('next dev --port=3105')), 3105);
+  assert.equal(devPort(withDev('PORT=8080 next dev')), 8080);
+  // Next's own default when the script names none, or there's no script to read.
+  assert.equal(devPort(withDev('next dev')), 3000);
+  assert.equal(devPort('{}'), 3000);
+  assert.equal(devPort(''), 3000);
+  // The example's, and so a new site's once create-cera has moved its port.
+  assert.equal(devPort(read(example, 'package.json')), 3100);
+  assert.ok(!read(example, 'scripts', 'add-site.ts').includes('3100'));
 });
