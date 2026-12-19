@@ -13,7 +13,7 @@ import type { AdminScreenProps } from '../admin/AdminClient.tsx';
 import type { NetworkSite } from '../admin/NetworkManager.tsx';
 import type { CeraRole } from '../roles.ts';
 import type { SiteInfo } from '../sites.ts';
-import { addSite, isNetworkAdmin, listNetworkAdmins, listSites, saveSite, setNetworkAdmin, setSiteDomains, type NetworkResult } from '../supabase/index.ts';
+import { addSite, deleteSite, isNetworkAdmin, listNetworkAdmins, listSites, saveSite, setNetworkAdmin, setSiteDomains, type NetworkResult } from '../supabase/index.ts';
 import type { ShellProps } from './admin-screens.tsx';
 import type { Staff } from './auth.ts';
 import { sitesChanged } from './cache.ts';
@@ -131,6 +131,17 @@ export function createNetworkAdmin(options: NetworkAdminOptions) {
       changed();
       // The name and prefix are saved either way.
       return hosts.ok ? hosts : { ok: false, message: `The name and prefix were saved, but not the domains. ${hosts.message}` };
+    },
+
+    /**
+     * Deletes a site and everything it holds (its pages, media, submissions, settings, domains and roles).
+     * `confirmKey` is the site's key as the person typed it. The default site can't be deleted.
+     */
+    async deleteSite(input: { siteId: string; confirmKey: string }): Promise<NetworkResult<{ files: number; filesLeft: number }>> {
+      const staff = await requireNetworkAdmin();
+      const result = await deleteSite(serviceClient(), { siteId: String(input?.siteId ?? ''), confirmKey: String(input?.confirmKey ?? '') }, { actingUserId: staff.user.id });
+      if (result.ok) changed();
+      return result;
     },
 
     /** Makes an account a network admin (by email), or stops one being it (by id). */

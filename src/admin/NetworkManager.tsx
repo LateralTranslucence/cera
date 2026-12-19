@@ -5,7 +5,8 @@
  *
  * Sites are defined in code (defineSite), so there is no "new site" here: a
  * site that is in code but has no row in the database yet gets an "Add"
- * button, and one whose key no code defines is pointed out.
+ * button, and one whose key no code defines is pointed out. Any site but
+ * the default can be deleted, with everything in it, by typing its key.
  */
 import { useState, useTransition, type FormEvent } from 'react';
 
@@ -35,6 +36,8 @@ export interface NetworkManagerProps {
   onAddSite: (input: { key: string }) => Promise<Result>;
   /** Saves a site's name, prefix and domains; the first domain is the primary one. */
   onSaveSite: (input: { siteId: string; name: string; pathPrefix: string; domains: string[] }) => Promise<Result>;
+  /** Deletes a site with everything in it. `confirmKey` is its key as the person typed it; `filesLeft` counts files Storage wouldn't remove. */
+  onDeleteSite: (input: { siteId: string; confirmKey: string }) => Promise<Result<{ files: number; filesLeft: number }>>;
   onSetAdmin: (input: { email?: string; userId?: string; admin: boolean }) => Promise<Result>;
   /** Called after a change, to refresh the server-rendered screen. */
   onChanged?: () => void;
@@ -42,18 +45,18 @@ export interface NetworkManagerProps {
 
 type Status = { kind: 'success' | 'error'; text: string } | null;
 
-export function NetworkManager({ sites, admins, currentUserId, onAddSite, onSaveSite, onSetAdmin, onChanged }: NetworkManagerProps) {
+export function NetworkManager({ sites, admins, currentUserId, onAddSite, onSaveSite, onDeleteSite, onSetAdmin, onChanged }: NetworkManagerProps) {
   const [status, setStatus] = useState<Status>(null);
   const [pending, startTransition] = useTransition();
   const [email, setEmail] = useState('');
 
   /** Runs a change, then says how it went. */
-  const run = (work: () => Promise<Result>, done: string, after?: () => void) => {
+  const run = <Extra extends object = object>(work: () => Promise<Result<Extra>>, done: string | ((result: { ok: true } & Extra) => string), after?: () => void) => {
     setStatus(null);
     startTransition(async () => {
       const result = await work();
       if (result.ok) {
-        setStatus({ kind: 'success', text: done });
+        setStatus({ kind: 'success', text: typeof done === 'string' ? done : done(result) });
         after?.();
         onChanged?.();
       } else {
@@ -61,6 +64,24 @@ export function NetworkManager({ sites, admins, currentUserId, onAddSite, onSave
       }
     });
   };
+
+  function removeSite(site: NetworkSite) {
+    const typed = window.prompt(
+      `Delete ${site.name || site.key} and everything in it: its pages and their history, media, form submissions, settings, domains and people’s roles on it. Accounts stay. This can’t be undone.\n\nType the site’s key (${site.key}) to confirm.`,
+    );
+    if (typed === null) return;
+    if (typed.trim() !== site.key) {
+      setStatus({ kind: 'error', text: `Nothing was deleted: “${typed.trim()}” isn’t the site’s key (${site.key}).` });
+      return;
+    }
+    run(
+      () => onDeleteSite({ siteId: site.id!, confirmKey: typed.trim() }),
+      (result) =>
+        `Deleted ${site.name || site.key}.` +
+        (result.filesLeft ? ` ${result.filesLeft} of its ${result.files} files couldn’t be removed from storage; nothing uses them, and they can be deleted in the bucket.` : '') +
+        (site.inCode ? ' It’s still defined in code: take it out and deploy, or add it again below.' : ''),
+    );
+  }
 
   function addAdmin(event: FormEvent) {
     event.preventDefault();
@@ -87,7 +108,7 @@ export function NetworkManager({ sites, admins, currentUserId, onAddSite, onSave
         </p>
         {sites.map((site) =>
           site.id ? (
-            <SiteForm key={site.key} site={site} pending={pending} onSave={(input) => run(() => onSaveSite({ siteId: site.id!, ...input }), `Saved ${input.name}.`)} />
+            <SiteForm key={site.key} site={site} pending={pending} onDelete={() => removeSite(site)} onSave={(input) => run(() => onSaveSite({ siteId: site.id!, ...input }), `Saved ${input.name}.`)} />
           ) : (
             <div key={site.key} className="cera-network__site">
               <h3>
@@ -146,7 +167,7 @@ export function NetworkManager({ sites, admins, currentUserId, onAddSite, onSave
   );
 }
 
-function SiteForm({ site, pending, onSave }: { site: NetworkSite; pending: boolean; onSave: (input: { name: string; pathPrefix: string; domains: string[] }) => void }) {
+function SiteForm({ site, pending, onSave, onDelete }: { site: NetworkSite; pending: boolean; onDelete: () => void; onSave: (input: { name: string; pathPrefix: string; domains: string[] }) => void }) {
   const [name, setName] = useState(site.name);
   const [pathPrefix, setPathPrefix] = useState(site.pathPrefix ?? '');
   const [domains, setDomains] = useState(site.domains.join('\n'));
@@ -186,9 +207,16 @@ function SiteForm({ site, pending, onSave }: { site: NetworkSite; pending: boole
           One per line, without https://. The first is the one the site’s links use. Each also has to be added to the hosting project, with its DNS pointed there.
         </span>
       </label>
-      <button type="submit" className="cera-button cera-button--primary" disabled={pending}>
-        {pending ? 'Saving…' : 'Save'}
-      </button>
+      <div className="cera-network__actions">
+        <button type="submit" className="cera-button cera-button--primary" disabled={pending}>
+          {pending ? 'Saving…' : 'Save'}
+        </button>
+        {!site.isDefault && (
+          <button type="button" className="cera-button cera-button--danger" disabled={pending} onClick={onDelete}>
+            Delete site…
+          </button>
+        )}
+      </div>
     </form>
   );
 }

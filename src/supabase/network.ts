@@ -10,6 +10,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fail } from './errors.ts';
+import { MEDIA_BUCKET } from './media.ts';
 import { everyAccount, isNetworkAdmin } from './users.ts';
 
 export type NetworkResult<Extra = object> = ({ ok: true } & Extra) | { ok: false; message: string };
@@ -89,6 +90,38 @@ export async function setSiteDomains(
     fail(error);
   }
   return { ok: true };
+}
+
+/**
+ * Deletes a site with everything it holds: its pages and their history,
+ * form submissions, media library, settings, domains and memberships.
+ * Accounts stay. `confirmKey` is what the person typed to confirm, and has
+ * to be the site's key; the default site can't be deleted.
+ *
+ * The database rows go in one transaction; the files are removed from
+ * Storage afterwards. `filesLeft` counts the ones Storage wouldn't remove:
+ * nothing points at them any more, and they can be deleted in the bucket.
+ * The site's definition in code stays until it's taken out and deployed.
+ */
+export async function deleteSite(
+  service: SupabaseClient,
+  input: { siteId: string; confirmKey: string },
+  options: { actingUserId: string },
+): Promise<NetworkResult<{ files: number; filesLeft: number }>> {
+  const { data, error } = await service.rpc('cera_delete_site', { p_site: input?.siteId, p_key: String(input?.confirmKey ?? '').trim(), p_acting: options.actingUserId });
+  if (error) {
+    const message = refusal(error, 'That site can’t be deleted.', 'Type the site’s key to confirm. The default site can’t be deleted.');
+    if (message) return { ok: false, message };
+    fail(error);
+  }
+  const paths = (data as string[] | null) ?? [];
+  let filesLeft = 0;
+  for (let i = 0; i < paths.length; i += 100) {
+    const batch = paths.slice(i, i + 100);
+    const result = await service.storage.from(MEDIA_BUCKET).remove(batch);
+    if (result.error) filesLeft += batch.length;
+  }
+  return { ok: true, files: paths.length, filesLeft };
 }
 
 /** The accounts that are admins of every site, by email. */
