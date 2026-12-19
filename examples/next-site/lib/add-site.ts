@@ -234,3 +234,19 @@ export const ADD_SITE_USAGE = `Usage: npm run add-site -- <key> [--name "The Sho
 Adds a site to this install: its files (cera/sites/<key>/ and app/sites/<key>/), its definition in
 cera/server.tsx, and its row in the database the env file points at. By default it is served at /<key>.
 A domain also has to be added to the hosting project; \`npm run go-live\` does that for Vercel.`;
+
+/**
+ * The port the site's dev server listens on, from package.json's `dev`
+ * script (`next dev --port 3101`, `-p 3101` or `PORT=3101 …`): what the
+ * addresses add-site prints should say. Next's own 3000 when it names none.
+ */
+export function devPort(packageJson: string): number {
+  let script = '';
+  try {
+    script = String((JSON.parse(packageJson) as { scripts?: Record<string, unknown> }).scripts?.dev ?? '');
+  } catch {
+    // Not JSON: Next's default.
+  }
+  const found = /(?:--port|-p)[ =](\d+)/.exec(script) ?? /\bPORT=(\d+)/.exec(script);
+  return found ? Number(found[1]) : 3000;
+}
