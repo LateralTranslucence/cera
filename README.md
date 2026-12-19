@@ -78,6 +78,7 @@ That writes the site's files (`cera/sites/shop/` and `app/sites/shop/`), defines
 - **Addresses:** a site is reached by its domain when it has one, otherwise under its path prefix on the first site's address. On localhost and preview deployments every site answers to its prefix or key.
 - **People:** a role is per site. A network admin is an admin of every site, and sets sites' names, prefixes and domains at `/admin/network`.
 - **Going live:** deploy, then `npm run go-live` adds the sites' domains to the Vercel project. Point each domain's DNS at Vercel.
+- **Deleting a site:** on `/admin/network`, "Delete site…" removes a site with all its pages, media, submissions and roles, after you type its key. There is no undo. Its files in `cera/sites/` and `app/sites/` stay until you remove them and deploy.
 
 A site is added in code, not from the admin. An install with one site needs none of this and works as before.
 

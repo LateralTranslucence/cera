@@ -40,7 +40,7 @@ import { CeraDatabaseError, fail } from './errors.ts';
 export { mediaUrl } from '../media-url.ts';
 export { formatBytes } from '../media.ts';
 export { listSites } from './sites.ts';
-export { addSite, cleanDomain, listNetworkAdmins, saveSite, setNetworkAdmin, setSiteDomains, type NetworkAdmin, type NetworkResult } from './network.ts';
+export { addSite, cleanDomain, deleteSite, listNetworkAdmins, saveSite, setNetworkAdmin, setSiteDomains, type NetworkAdmin, type NetworkResult } from './network.ts';
 export { devPrefix, hostName, matchSite, siteAddress, siteBase, withBase, type SiteInfo, type SiteMatch } from '../sites.ts';
 export {
   addSubmission,

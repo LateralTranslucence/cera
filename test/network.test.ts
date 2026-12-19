@@ -8,7 +8,7 @@ import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { createCera, defineSite } from '../src/next/index.ts';
 import { createCeraProxy } from '../src/next/proxy.ts';
 import { matchSite, siteAddress, siteBase, type SiteInfo } from '../src/sites.ts';
-import { addSite as addSiteRow, cleanDomain, getOwnRole, listCeraUsers, listNetworkAdmins, listSites, saveSite, setNetworkAdmin, setSiteDomains } from '../src/supabase/index.ts';
+import { addSite as addSiteRow, cleanDomain, deleteSite, getOwnRole, listCeraUsers, listNetworkAdmins, listSites, savePage, saveSite, setNetworkAdmin, setSiteDomains } from '../src/supabase/index.ts';
 import { roleAtLeast, type CeraRole } from '../src/roles.ts';
 import type { SidebarSite } from '../src/admin/AdminSidebar.tsx';
 import { contentTypes } from '../examples/next-site/cera/index.ts';
@@ -120,6 +120,7 @@ test('the network’s functions are the service role’s only', async () => {
     ['cera_add_site', { p_key: 'shop', p_name: 'Shop', p_acting: boss }],
     ['cera_save_site', { p_site: boss, p_name: 'x', p_path_prefix: null, p_acting: boss }],
     ['cera_set_site_domains', { p_site: boss, p_domains: [], p_primary: null, p_acting: boss }],
+    ['cera_delete_site', { p_site: boss, p_key: 'shop', p_acting: boss }],
   ] as const) {
     assert.equal((await asBoss.rpc(name, parameters)).error?.code, '42501', name);
     assert.equal((await fakeSupabase(db, 'anon').rpc(name, parameters)).error?.code, '42501', name);
@@ -156,6 +157,67 @@ test('network admins make and unmake network admins, but not themselves', async 
 /* ------------------------------------------------------------------ */
 
 /** What Next's redirect() and notFound() throw, read back. */
+/** A site with something of everything a site holds. Returns what to count afterwards. */
+async function fillSite(db: PGlite, server: SupabaseClient, siteId: string, editor: string, name: string) {
+  const pageId = crypto.randomUUID();
+  const saved = await savePage(server, landingPage, { id: pageId, contentType: 'landing_page', slug: 'about', title: `About ${name}`, boxes: {}, panels: [] }, { mode: 'draft', expectedVersion: 0, userId: editor, site: siteId });
+  assert.equal(saved.ok, true, JSON.stringify(saved));
+  for (const file of ['a.png', 'b.png']) await db.query(`insert into public.cera_media (path, kind, site_id) values ($1, 'image', $2)`, [`sites/${name}/2026/12/${file}`, siteId]);
+  await db.query(`insert into public.cera_form_submissions (form_id, form_version, data, sender_key) values ($1, 1, '[]', 'k')`, [pageId]);
+  await db.query(`insert into public.cera_settings (site_id, key, value) values ($1, 'site', '{}')`, [siteId]);
+  await db.query(`insert into public.cera_site_domains (domain, site_id, is_primary) values ($1, $2, true)`, [`${name}.example.com`, siteId]);
+}
+
+const TABLES = ['cera_pages', 'cera_page_revisions', 'cera_media', 'cera_form_submissions', 'cera_settings', 'cera_site_domains', 'cera_members'];
+async function held(db: PGlite, siteId: string): Promise<number[]> {
+  const counts: number[] = [];
+  for (const table of TABLES) counts.push(Number((await db.query<{ n: number }>(`select count(*)::int as n from public.${table} where site_id = $1`, [siteId])).rows[0]!.n));
+  return counts;
+}
+
+test('a network admin deletes a site with everything in it, by its key; the default site stays', async () => {
+  const db = await createTestDb();
+  const server = fakeServer(db);
+  const boss = await addNetworkAdmin(db);
+  const shopId = await addSite(db, 'shop');
+  const blogId = await addSite(db, 'blog');
+  const defaultId = (await listSites(server)).find((info) => info.isDefault)!.id;
+  const shopAdmin = await addUser(db, 'admin', shopId);
+  const editor = await addUser(db, 'editor', shopId);
+  await db.query('insert into public.cera_members (site_id, user_id, role) values ($1, $2, $3)', [blogId, editor, 'editor']);
+  await fillSite(db, server, shopId, editor, 'shop');
+  await fillSite(db, server, blogId, editor, 'blog');
+  assert.deepEqual(await held(db, shopId), [1, 1, 2, 1, 1, 1, 2]);
+  const blogBefore = await held(db, blogId);
+  const by = (user: string) => ({ actingUserId: user });
+
+  // The site's own admin can't, nor can anyone without its key, and never the default site.
+  assert.deepEqual(await deleteSite(server, { siteId: shopId, confirmKey: 'shop' }, by(shopAdmin)), { ok: false, message: 'Only network admins can change sites.' });
+  assert.match(JSON.stringify(await deleteSite(server, { siteId: shopId, confirmKey: 'blog' }, by(boss))), /Type the site’s key/);
+  assert.match(JSON.stringify(await deleteSite(server, { siteId: shopId, confirmKey: '' }, by(boss))), /Type the site’s key/);
+  assert.match(JSON.stringify(await deleteSite(server, { siteId: defaultId, confirmKey: 'default' }, by(boss))), /default site can’t be deleted/);
+  assert.deepEqual(await held(db, shopId), [1, 1, 2, 1, 1, 1, 2]);
+
+  // Storage is asked to remove the site's files, and only those.
+  const removed: string[] = [];
+  const bucket = server.storage.from('cera-media');
+  server.storage.from = () => ({ ...bucket, remove: async (paths: string[]) => (removed.push(...paths), { data: [], error: null }) }) as never;
+  assert.deepEqual(await deleteSite(server, { siteId: shopId, confirmKey: ' shop ' }, by(boss)), { ok: true, files: 2, filesLeft: 0 });
+  assert.deepEqual(removed.sort(), ['sites/shop/2026/12/a.png', 'sites/shop/2026/12/b.png']);
+  assert.deepEqual(await held(db, shopId), [0, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual((await listSites(server)).map((info) => info.key).sort(), ['blog', 'default']);
+  // The other site and the accounts are as they were.
+  assert.deepEqual(await held(db, blogId), blogBefore);
+  assert.equal(Number((await db.query<{ n: number }>('select count(*)::int as n from auth.users where id = any($1)', [[shopAdmin, editor]])).rows[0]!.n), 2);
+  // Gone is gone.
+  assert.deepEqual(await deleteSite(server, { siteId: shopId, confirmKey: 'shop' }, by(boss)), { ok: false, message: 'That site no longer exists.' });
+
+  // Files Storage won't remove are counted, and the site is deleted all the same.
+  server.storage.from = () => ({ ...bucket, remove: async () => ({ data: null, error: { message: 'down' } }) }) as never;
+  assert.deepEqual(await deleteSite(server, { siteId: blogId, confirmKey: 'blog' }, by(boss)), { ok: true, files: 2, filesLeft: 2 });
+  assert.deepEqual((await listSites(server)).map((info) => info.key), ['default']);
+});
+
 async function outcome(run: () => Promise<unknown>): Promise<string> {
   try {
     await run();
@@ -296,6 +358,17 @@ test('the Network screen’s actions are for network admins', async () => {
   assert.equal((await cera.siteList()).find((info) => info.key === 'shop')!.name, 'The Shop');
   // The screen itself renders for them.
   assert.equal(await outcome(() => cera.Page({ params: Promise.resolve({ path: ['network'] }) }) as Promise<unknown>), 'rendered');
+
+  // Deleting a site is theirs alone too, with its key typed.
+  const remove = (confirmKey: string) => cera.runAction('network:deleteSite', [{ siteId: shopId, confirmKey }]);
+  who.id = admin;
+  assert.equal(await outcome(() => remove('shop')), 'redirect /admin?error=forbidden');
+  who.id = await addNetworkAdmin(db);
+  assert.equal(((await remove('store')) as { ok: boolean }).ok, false);
+  assert.deepEqual(await remove('shop'), { ok: true, files: 0, filesLeft: 0 });
+  assert.deepEqual((await cera.siteList()).map((info) => info.key), ['default']);
+  // Still in code, so its admin sends a network admin to the Network screen, where it can be added again.
+  assert.equal(await outcome(() => cera.Page({ params: Promise.resolve({ path: ['shop', 'pages'] }) }) as Promise<unknown>), 'redirect /admin/network');
 });
 
 test('the sidebar lists the sites a person can open, and network admins get the Network screen', async () => {

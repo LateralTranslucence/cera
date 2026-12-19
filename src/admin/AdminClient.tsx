@@ -281,6 +281,7 @@ function Network({ sites, admins, currentUserId, run }: Extract<ClientProps, { s
       currentUserId={currentUserId}
       onAddSite={(input) => network('addSite', input)}
       onSaveSite={(input) => network('saveSite', input)}
+      onDeleteSite={(input) => network('deleteSite', input) as Promise<({ ok: true; files: number; filesLeft: number }) | { ok: false; message: string }>}
       onSetAdmin={(input) => network('setAdmin', input)}
       onChanged={() => router.refresh()}
     />
