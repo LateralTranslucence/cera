@@ -10,7 +10,8 @@ export { GalleryInput, MediaInput, mediaReplacer, mediaUploader, type MediaConte
 export { IconPicker, SvgInput, type IconsContext, type IconSearchResult } from './icon-inputs.tsx';
 export { MediaManager, type MediaManagerProps } from './MediaManager.tsx';
 export { UsersManager, type UsersManagerProps } from './UsersManager.tsx';
-export { AdminSidebar, initials, type AdminSidebarProps, type NavItem, type NavSection } from './AdminSidebar.tsx';
+export { NetworkManager, type NetworkManagerProps, type NetworkSite } from './NetworkManager.tsx';
+export { AdminSidebar, initials, type AdminSidebarProps, type NavItem, type NavSection, type SidebarSite } from './AdminSidebar.tsx';
 export { CeraLockup, CeraSeal, Icon, type IconName } from './icons.tsx';
 export { PageList, PageStatus, formatScheduled, formatWhen, type PageListProps } from './PageList.tsx';
 export { ContentList, type ContentListProps } from './ContentList.tsx';

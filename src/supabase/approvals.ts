@@ -5,11 +5,15 @@
  * checks that user's role and the settings itself.
  *
  * Submitting a page is `savePage` with `mode: 'submit'`.
+ *
+ * Settings are per site: name it with `site` (its id), or the default site
+ * is meant.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { NO_APPROVALS, parseApprovalSettings, type ApprovalEvent, type ApprovalSettings, type ApproverRole, type PageApproval, type PendingApproval } from '../approvals.ts';
 import { isCeraRole } from '../roles.ts';
 import { fail } from './errors.ts';
+import { siteIdOrDefault } from './users.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const COMMENT_MAX = 2000;
@@ -20,8 +24,9 @@ export function approvalComment(text: unknown): string | null {
 }
 
 /** The site's approval settings, and the version to save over (0 when never saved). Staff or service-role client. */
-export async function getApprovalSettings(client: SupabaseClient): Promise<{ settings: ApprovalSettings; version: number }> {
-  const { data, error } = await client.from('cera_settings').select('value, version').eq('key', 'approvals').maybeSingle();
+export async function getApprovalSettings(client: SupabaseClient, options: { site?: string } = {}): Promise<{ settings: ApprovalSettings; version: number }> {
+  const site = await siteIdOrDefault(client, options.site);
+  const { data, error } = await client.from('cera_settings').select('value, version').eq('site_id', site).eq('key', 'approvals').maybeSingle();
   if (error) fail(error);
   const row = data as { value: unknown; version: number } | null;
   return row ? { settings: parseApprovalSettings(row.value), version: row.version } : { settings: NO_APPROVALS, version: 0 };
@@ -33,10 +38,16 @@ export type SettingsResult = { ok: true; settings: ApprovalSettings; version: nu
 export async function saveApprovalSettings(
   service: SupabaseClient,
   settings: ApprovalSettings,
-  options: { expectedVersion: number; userId: string },
+  options: { expectedVersion: number; userId: string; site?: string },
 ): Promise<SettingsResult> {
   const value = parseApprovalSettings(settings);
-  const { data, error } = await service.rpc('cera_save_settings', { p_key: 'approvals', p_value: value, p_expected_version: options.expectedVersion, p_user: options.userId });
+  const { data, error } = await service.rpc('cera_save_settings', {
+    p_key: 'approvals',
+    p_value: value,
+    p_expected_version: options.expectedVersion,
+    p_user: options.userId,
+    p_site: options.site ?? null,
+  });
   if (error) {
     if (error.code === 'CE409') return { ok: false, reason: 'conflict', message: 'Someone else changed the settings after you opened them. Reload to see theirs.' };
     if (error.code === '42501') return { ok: false, reason: 'forbidden', message: 'Only admins can change the settings.' };
@@ -87,9 +98,9 @@ export async function getPageApproval(client: SupabaseClient, pageId: string): P
   };
 }
 
-/** Every pending request, oldest first. Staff client. */
-export async function pendingApprovals(client: SupabaseClient): Promise<PendingApproval[]> {
-  const { data, error } = await client.rpc('cera_pending_approvals');
+/** Every pending request, oldest first: one site's, or without `site`, every site's the client may read. Staff client. */
+export async function pendingApprovals(client: SupabaseClient, options: { site?: string } = {}): Promise<PendingApproval[]> {
+  const { data, error } = await client.rpc('cera_pending_approvals', { p_site: options.site ?? null });
   if (error) fail(error);
   type Row = {
     id: string;

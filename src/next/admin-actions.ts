@@ -74,7 +74,7 @@ export interface AdminActionsOptions {
   /** The secret-key client, for writes. Server only. */
   serviceClient: () => SupabaseClient;
   /** The site's icon sets for the picker, with the site's own icons as working copies (see createIconLibrary). */
-  icons?: (client: SupabaseClient) => IconLibrary;
+  icons?: (client: SupabaseClient, site?: string) => IconLibrary;
   /** Called after a change to the live site (publish, unpublish), e.g. pagesChanged() from ./next/cache. */
   liveChanged?: () => void;
   /**
@@ -83,6 +83,8 @@ export interface AdminActionsOptions {
    * `approvalEmail`). Runs after the response has gone; an error is logged.
    */
   approvalChanged?: (notice: ApprovalNotice) => void | Promise<void>;
+  /** The folder this site's uploads go under in the media bucket (`sites/shop`), in an install with several sites. Default: none. */
+  mediaFolder?: string;
   /** Where signing in and out lead. Defaults `/admin` and `/admin/login`. */
   paths?: { afterSignIn?: string; signIn?: string };
 }
@@ -125,14 +127,14 @@ export function createAdminActions(options: AdminActionsOptions) {
       try {
         const service = serviceClient();
         const [users, approval, page] = await Promise.all([
-          listCeraUsers(service),
+          listCeraUsers(service, { site: member.site, members: true }),
           getPageApproval(service, pageId),
           service.from('cera_pages').select('title').eq('id', pageId).maybeSingle(),
         ]);
         const waiting = notice.action === 'submitted' || notice.action === 'approved';
         // Decided or replaced since: whatever did that tells people itself.
         if (waiting && approval?.status !== 'pending') return;
-        const settings = waiting ? (await getApprovalSettings(service)).settings : null;
+        const settings = waiting ? (await getApprovalSettings(service, { site: member.site })).settings : null;
         const others = users.filter((user) => user.email && user.id !== member.user.id);
         const approvers = waiting ? others.filter((user) => approvalRights(user, contentType, settings!, approval!).decide) : [];
         // The tier it waits for; those above only when nobody has that role.
@@ -157,9 +159,9 @@ export function createAdminActions(options: AdminActionsOptions) {
     }
   }
 
-  function iconLibrary(client: SupabaseClient): IconLibrary {
+  function iconLibrary(client: SupabaseClient, site?: string): IconLibrary {
     if (!options.icons) throw new Error('This site has no icon sets (createAdminActions: icons).');
-    return options.icons(client);
+    return options.icons(client, site);
   }
 
   return {
@@ -174,7 +176,7 @@ export function createAdminActions(options: AdminActionsOptions) {
       const contentType = byName(input.page?.contentType);
       if (!contentType) return { ok: false, reason: 'invalid', issues: [{ severity: 'error', code: 'invalid-page', path: ['contentType'], message: 'Unknown content type.' }] };
       if (!canEditContentType(role, contentType)) return { ok: false, reason: 'forbidden', message: notYours(contentType), issues: [] };
-      const result = await savePage(serviceClient(), contentType, input.page, { mode: input.mode, publishAt: input.publishAt, note: input.note, expectedVersion: input.expectedVersion, userId: user.id });
+      const result = await savePage(serviceClient(), contentType, input.page, { mode: input.mode, publishAt: input.publishAt, note: input.note, expectedVersion: input.expectedVersion, userId: user.id, site: member.site });
       // Publishing changes the live site; a draft save doesn't, so it keeps the cache.
       if (result.ok && input.mode === 'publish') liveChanged();
       if (result.ok && input.mode === 'submit') {
@@ -217,9 +219,9 @@ export function createAdminActions(options: AdminActionsOptions) {
 
     /** Saves the approval settings (admins only). Types this site doesn't have, or never publishes, are left out. */
     async saveApprovalSettings(input: { settings: ApprovalSettings; expectedVersion: number }): Promise<SettingsResult> {
-      const { user } = await staff('admin');
+      const { user, site } = await staff('admin');
       const tiers = Object.fromEntries(Object.entries(input.settings?.tiers ?? {}).filter(([name]) => byName(name) && byName(name)!.publishable !== false));
-      return saveApprovalSettings(serviceClient(), { tiers, someoneElse: input.settings?.someoneElse === true }, { expectedVersion: Number(input.expectedVersion), userId: user.id });
+      return saveApprovalSettings(serviceClient(), { tiers, someoneElse: input.settings?.someoneElse === true }, { expectedVersion: Number(input.expectedVersion), userId: user.id, site });
     },
 
     /** The editor's page picker, read as the signed-in user: it never shows more than the page list does. */
@@ -229,7 +231,7 @@ export function createAdminActions(options: AdminActionsOptions) {
       const ids = query.ids ? new Set(query.ids) : null;
       const types = query.contentTypes?.length ? new Set(query.contentTypes) : null;
       const words = (query.search ?? '').toLowerCase().split(/\s+/).filter(Boolean);
-      return (await listPages(member.client))
+      return (await listPages(member.client, { site: member.site }))
         .filter((page) => known.has(page.contentType))
         .filter((page) => !ids || ids.has(page.id))
         .filter((page) => !types || types.has(page.contentType))
@@ -241,7 +243,7 @@ export function createAdminActions(options: AdminActionsOptions) {
     /** The icon picker: every icon set, with the site's own icons as working copies. */
     async searchIcons(query: string): Promise<IconSearchResult> {
       const member = await staff();
-      const library = iconLibrary(member.client);
+      const library = iconLibrary(member.client, member.site);
       return { sets: library.sets, icons: await library.search(String(query ?? '').slice(0, 100), { limit: 60 }) };
     },
 
@@ -249,7 +251,7 @@ export function createAdminActions(options: AdminActionsOptions) {
     async getIcons(values: string[]): Promise<IconGlyph[]> {
       const member = await staff();
       const wanted = (Array.isArray(values) ? values : []).filter((value): value is string => typeof value === 'string').slice(0, 50);
-      return [...(await iconLibrary(member.client).byValues(wanted)).values()];
+      return [...(await iconLibrary(member.client, member.site).byValues(wanted)).values()];
     },
 
     async unpublishPage(pageId: string): Promise<void> {
@@ -285,12 +287,12 @@ export function createAdminActions(options: AdminActionsOptions) {
 
     /** Restores an old version as a new draft. */
     async restoreRevision(input: { pageId: string; contentType: string; version: number; expectedVersion: number }): Promise<SaveResult> {
-      const { user, role } = await staff('author');
+      const { user, role, site } = await staff('author');
       // restoreRevision checks that the page really is this type.
       const contentType = byName(input.contentType);
       if (!contentType) return { ok: false, reason: 'not-found', message: 'Unknown content type.', issues: [] };
       if (!canEditContentType(role, contentType)) return { ok: false, reason: 'forbidden', message: notYours(contentType), issues: [] };
-      return restoreRevision(serviceClient(), contentType, input.pageId, input.version, { expectedVersion: input.expectedVersion, userId: user.id });
+      return restoreRevision(serviceClient(), contentType, input.pageId, input.version, { expectedVersion: input.expectedVersion, userId: user.id, site });
     },
 
     /** Deletes submissions: the given ids, or all of a form's. The database checks the role again. */
@@ -302,18 +304,19 @@ export function createAdminActions(options: AdminActionsOptions) {
     /** Media uploads, step one: a signed URL the browser uploads to. */
     async prepareMediaUpload(request: MediaUploadRequest): Promise<MediaUploadPrepared> {
       await staff('author');
-      return prepareMediaUpload(serviceClient(), request);
+      return prepareMediaUpload(serviceClient(), request, { folder: options.mediaFolder });
     },
 
     /** Media uploads, step two: checks what arrived and records it. */
     async finishMediaUpload(done: MediaUploadDone): Promise<MediaUploadResult> {
-      const { user } = await staff('author');
-      return finishMediaUpload(serviceClient(), done, { userId: user.id });
+      const { user, site } = await staff('author');
+      return finishMediaUpload(serviceClient(), done, { userId: user.id, site });
     },
 
     /** The media library, read as the signed-in user. */
     async findMedia(query: MediaQuery): Promise<MediaItem[]> {
-      return listMedia((await staff()).client, query);
+      const member = await staff();
+      return listMedia(member.client, query, { site: member.site });
     },
 
     /** Changes a file's library alt text. */
@@ -343,14 +346,14 @@ export function createAdminActions(options: AdminActionsOptions) {
 
     /** Adds a person (admins only). */
     async createUser(input: { email: string; role: CeraRole }): Promise<CreateUserResult> {
-      await staff('admin');
-      return createCeraUser(serviceClient(), input);
+      const { user, site } = await staff('admin');
+      return createCeraUser(serviceClient(), input, { actingUserId: user.id, site });
     },
 
     /** Sets a person's role (admins only). The acting user comes from the session, so "not your own role" and "last admin" can't be talked around. */
     async setUserRole(input: { userId: string; role: CeraRole | null }): Promise<UserResult> {
-      const { user } = await staff('admin');
-      return setCeraRole(serviceClient(), input, { actingUserId: user.id });
+      const { user, site } = await staff('admin');
+      return setCeraRole(serviceClient(), input, { actingUserId: user.id, site });
     },
 
     /** Changes the signed-in user's own password (a form action: useActionState). */

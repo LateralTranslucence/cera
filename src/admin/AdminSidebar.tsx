@@ -40,8 +40,19 @@ export interface NavSection {
   items: NavItem[];
 }
 
+/** Which site the admin is showing, in an install with several, and the others this person can open. */
+export interface SidebarSite {
+  name: string;
+  /** The sites this person has a role on, this one included. */
+  sites: Array<{ name: string; href: string; current?: boolean }>;
+  /** The Network screen, for network admins. */
+  networkHref?: string;
+}
+
 export interface AdminSidebarProps {
   homeHref: string;
+  /** Shows the site's name under the lockup, with a menu of the person's other sites. */
+  site?: SidebarSite;
   sections: NavSection[];
   user: { name: string; role: string };
   /** Links in the user menu (e.g. Account). */
@@ -73,7 +84,7 @@ const RAIL_QUERY = '(max-width: 900px)';
 // useLayoutEffect warns during server rendering; there's nothing to measure there anyway.
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
-export function AdminSidebar({ homeHref, sections, user, userLinks = [], signOut }: AdminSidebarProps) {
+export function AdminSidebar({ homeHref, site, sections, user, userLinks = [], signOut }: AdminSidebarProps) {
   const sidebarRef = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -149,6 +160,7 @@ export function AdminSidebar({ homeHref, sections, user, userLinks = [], signOut
         <Icon name={menuOpen ? 'close' : 'menu'} />
       </button>
       <div ref={bodyRef} id={bodyId} className="cera-sidebar__body">
+        {site && <SiteSwitch site={site} />}
         {sections.map((section) => (
           <div key={section.label} className="cera-nav__section">
             <div className="cera-nav__label">{section.label}</div>
@@ -230,6 +242,65 @@ function ExpandableItem({ item }: { item: NavItem }) {
         </ul>
       </div>
     </>
+  );
+}
+
+/** The site being managed. With other sites to go to (or the Network screen), a button that lists them. */
+function SiteSwitch({ site }: { site: SidebarSite }) {
+  const [open, setOpen] = useState(false);
+  const menuId = useId();
+  const root = useRef<HTMLDivElement>(null);
+  const others = site.sites.filter((other) => !other.current);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setOpen(false);
+    const onClick = (event: MouseEvent) => !root.current?.contains(event.target as Node) && setOpen(false);
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onClick);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onClick);
+    };
+  }, [open]);
+
+  const label = (
+    <>
+      <span className="cera-avatar cera-site__mark" aria-hidden="true">
+        <Icon name="site" size={18} />
+      </span>
+      <span className="cera-user__text">
+        <span className="cera-user__role">Site</span>
+        <span className="cera-user__name">{site.name}</span>
+      </span>
+      <span className="cera-nav__tip" aria-hidden="true">
+        {site.name}
+      </span>
+    </>
+  );
+  if (others.length === 0 && !site.networkHref) return <div className="cera-user cera-site"><div className="cera-user__button cera-site__only">{label}</div></div>;
+
+  return (
+    <div className="cera-user cera-site" ref={root}>
+      <button type="button" className="cera-user__button" aria-label={`Site: ${site.name}. Switch site`} aria-expanded={open} aria-controls={menuId} onClick={() => setOpen(!open)}>
+        {label}
+        <Icon name="chevronRight" size={16} strokeWidth={2} />
+      </button>
+      <div className="cera-menu" id={menuId} hidden={!open}>
+        {site.sites.map((other) => (
+          <a key={other.href} href={other.href} aria-current={other.current ? 'true' : undefined}>
+            <Icon name="site" />
+            {other.name}
+          </a>
+        ))}
+        {site.networkHref && (
+          <a href={site.networkHref}>
+            <Icon name="sliders" />
+            Network
+          </a>
+        )}
+      </div>
+    </div>
   );
 }
 

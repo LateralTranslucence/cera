@@ -1,6 +1,7 @@
 /**
- * Cera's roles, stored in a Supabase user's `app_metadata.cera_role`
- * (decision 17). Shared by the server helpers in ./supabase and the admin.
+ * Cera's roles. A person has one per site (the database's cera_members);
+ * a network admin is an admin on every site. Shared by the server helpers
+ * in ./supabase and the admin.
  */
 export const CERA_ROLES = ['admin', 'editor', 'author', 'viewer'] as const;
 export type CeraRole = (typeof CERA_ROLES)[number];
@@ -38,7 +39,10 @@ export function roleAtLeast(role: CeraRole | null | undefined, minimum: CeraRole
 export interface CeraUser {
   id: string;
   email: string;
+  /** Their role on the site in question: a network admin's is admin. */
   role: CeraRole | null;
+  /** An admin of every site; their role isn't set per site. */
+  networkAdmin?: boolean;
   createdAt?: string;
   lastSignInAt?: string;
 }

@@ -12,12 +12,19 @@
  * pages have been edited:
  *
  *   node --env-file=.env.hosted --import tsx scripts/seed.ts --only panels
+ *
+ * Where the install has the example's second site (cera/sites/handbook/, as
+ * `npm run add-site -- handbook` makes it), the seed also adds its database
+ * row and publishes its home page, one more page and its menu.
  */
 import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import type { StoredPage } from '@lateraltranslucence/cera';
-import { getPageForEditing, savePage } from '@lateraltranslucence/cera/supabase';
+import { getPageForEditing, putCeraMember, savePage } from '@lateraltranslucence/cera/supabase';
 import { menuType } from '@lateraltranslucence/cera/menus';
+import { landingPage as handbookLandingPage } from '@lateraltranslucence/cera/pages';
 import { landingPage } from '../cera/index.ts';
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -34,21 +41,30 @@ async function passwordWorks(email: string, password: string): Promise<boolean> 
 }
 
 /**
- * Creates the user, or makes sure its role (and, if given, password) match.
- * The password is only reset when it no longer works: resetting it signs the
- * user out everywhere, which re-running the seed shouldn't do.
+ * Creates the user, or makes sure its role on the default site (and, if
+ * given, password) match. An admin made here is a network admin: an admin of
+ * every site in the install. The password is only reset when it no longer
+ * works: resetting it signs the user out everywhere, which re-running the
+ * seed shouldn't do.
  */
 async function ensureUser(email: string, password: string, role: 'admin' | 'editor', keepPassword = false): Promise<string> {
+  const id = await ensureAccount(email, password, role === 'admin', keepPassword);
+  await putCeraMember(admin, { userId: id, role });
+  return id;
+}
+
+async function ensureAccount(email: string, password: string, networkAdmin: boolean, keepPassword: boolean): Promise<string> {
+  const app_metadata = networkAdmin ? { cera_network_admin: true } : {};
   const { data, error } = await admin.auth.admin.listUsers({ perPage: 1000 });
   if (error) throw error;
   const existing = data.users.find((user) => user.email === email);
   if (existing) {
     const reset = !keepPassword && !(await passwordWorks(email, password));
-    const updated = await admin.auth.admin.updateUserById(existing.id, { app_metadata: { cera_role: role }, ...(reset && { password }) });
+    const updated = await admin.auth.admin.updateUserById(existing.id, { app_metadata, ...(reset && { password }) });
     if (updated.error) throw updated.error;
     return existing.id;
   }
-  const created = await admin.auth.admin.createUser({ email, password, email_confirm: true, app_metadata: { cera_role: role } });
+  const created = await admin.auth.admin.createUser({ email, password, email_confirm: true, app_metadata });
   if (created.error) throw created.error;
   return created.data.user.id;
 }
@@ -356,5 +372,82 @@ if (!only) {
       console.error(`Could not save the "${menu.slug}" menu:`, result);
       process.exitCode = 1;
     } else console.log(`Published the ${menu.slug} menu (version ${result.version})`);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* The second site: the Handbook                                       */
+/* ------------------------------------------------------------------ */
+
+const handbookPages: StoredPage[] = [
+  {
+    id: '00000000-0000-4000-8000-00000000d001',
+    contentType: 'landing_page',
+    slug: 'home',
+    title: 'Handbook',
+    boxes: {
+      hero: { title: 'The handbook', copy: '<p>A second site in the same install: its own pages, menu, media, people and design, from the same deployment and database.</p>' },
+      seo: { description: 'A second site in one Cera install.' },
+    },
+    panels: [
+      {
+        id: 'handbook-text',
+        type: 'cera/text',
+        v: 1,
+        data: { title: 'Separate from the main site', copy: '<p>Pages here are edited at /admin/handbook, by the people given a role on this site. The main site’s editors don’t see them.</p>' },
+      },
+    ],
+  },
+  {
+    id: '00000000-0000-4000-8000-00000000d002',
+    contentType: 'landing_page',
+    slug: 'how-it-works',
+    title: 'How it works',
+    boxes: {
+      hero: { title: 'How it works', copy: '<p>The proxy sends each request to its site, by the request’s domain or by a path prefix (here: /handbook).</p>' },
+      seo: { description: 'How one install serves several sites.' },
+    },
+    panels: [],
+  },
+];
+
+const handbookMenu: StoredPage = {
+  id: '00000000-0000-4000-8000-00000000d101',
+  contentType: 'cera_menu',
+  slug: 'main',
+  title: 'Main menu',
+  boxes: {
+    menu: {
+      items: [
+        { _id: 'handbook-home', label: 'Start', page: '00000000-0000-4000-8000-00000000d001', newTab: false, children: [] },
+        { _id: 'handbook-how', label: '', page: '00000000-0000-4000-8000-00000000d002', newTab: false, children: [] },
+      ],
+    },
+  },
+  panels: [],
+};
+
+/** The Handbook's row in the database, added when it's missing: served at /handbook. */
+async function handbookSite(): Promise<string> {
+  const found = await admin.from('cera_sites').select('id').eq('key', 'handbook').maybeSingle();
+  if (found.error) throw found.error;
+  if (found.data) return (found.data as { id: string }).id;
+  const added = await admin.from('cera_sites').insert({ key: 'handbook', name: 'Handbook', path_prefix: 'handbook' }).select('id').single();
+  if (added.error) throw added.error;
+  console.log('Added the Handbook site (served at /handbook, admin at /admin/handbook).');
+  return (added.data as { id: string }).id;
+}
+
+if (!only && existsSync(join(import.meta.dirname, '..', 'cera', 'sites', 'handbook'))) {
+  const site = await handbookSite();
+  // The seed's editor needs a role on this site too.
+  await putCeraMember(admin, { userId, role: 'editor', site });
+  for (const [contentType, page] of [...handbookPages.map((page) => [handbookLandingPage, page] as const), [menuType, handbookMenu] as const]) {
+    const existing = await getPageForEditing(admin, contentType, page.id, { site });
+    const result = await savePage(admin, contentType, page, { mode: 'publish', expectedVersion: existing?.version ?? 0, userId, site });
+    if (!result.ok) {
+      console.error(`Could not save the Handbook's "${page.slug}":`, result);
+      process.exitCode = 1;
+    } else console.log(`Published the Handbook's ${page.contentType === 'cera_menu' ? `${page.slug} menu` : `/${page.slug === 'home' ? '' : page.slug}`} (version ${result.version})`);
   }
 }

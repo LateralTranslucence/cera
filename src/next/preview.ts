@@ -29,6 +29,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { cookies, draftMode } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { withBase } from '../sites.ts';
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -59,6 +60,8 @@ export interface PreviewHandlerOptions {
   authorize: (request: Request) => boolean | Response | Promise<boolean | Response>;
   /** The page to show for a slug. Default: "/" for `home`, "/<slug>" otherwise. */
   pathFor?: (slug: string) => string;
+  /** What the site's addresses start with on this host ('' or '/shop'), in an install with several sites: the page's address goes under it. */
+  base?: () => string | Promise<string>;
 }
 
 export function defaultPreviewPath(slug: string): string {
@@ -87,7 +90,7 @@ export function createPreviewHandler(options: PreviewHandlerOptions) {
     // A plain preview shows working copies again.
     if (version) store.set(PREVIEW_VERSION_COOKIE, `${version.pageId}:${version.version}`, { httpOnly: true, sameSite: 'lax', path: '/', secure: process.env.NODE_ENV === 'production' });
     else store.delete(PREVIEW_VERSION_COOKIE);
-    redirect(path ?? (options.pathFor ?? defaultPreviewPath)(slug));
+    redirect(withBase(await options.base?.(), path ?? (options.pathFor ?? defaultPreviewPath)(slug)));
   }
   return { GET };
 }

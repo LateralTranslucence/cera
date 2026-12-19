@@ -23,8 +23,12 @@ rmSync(template, { recursive: true, force: true });
 
 // The example's files that git tracks or would (so nothing ignored, like .env.local, is copied).
 const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: example, encoding: 'utf8' }).split('\n').filter(Boolean);
+// A new site starts with one site; `npm run add-site` adds more. The example's second one stays behind.
+const SECOND_SITE = ['cera/sites/', 'app/sites/'];
+let copied = 0;
 for (const file of files) {
-  if (LEFT_OUT.has(file)) continue;
+  if (LEFT_OUT.has(file) || SECOND_SITE.some((folder) => file.startsWith(folder))) continue;
+  copied++;
   mkdirSync(dirname(join(template, file)), { recursive: true });
   copyFileSync(join(OVERRIDDEN.includes(file) ? overrides : example, file), join(template, file));
 }
@@ -97,6 +101,10 @@ Sign in to the admin with \`CERA_ADMIN_EMAIL\` / \`CERA_ADMIN_PASSWORD\` from \`
 - \`components/\`: your types' views. Cera's page types bring their own (\`@lateraltranslucence/cera/pages/views\`), and \`extendContentType\` adds fields to one.
 - \`supabase/migrations\`: Cera's database. Newer Cera versions ship new migrations; copy them in and run \`npx supabase migration up\`.
 
+## Another site
+
+\`npm run add-site -- shop\` adds a second site to this install: one deployment and one database, with its own content types, pages, media, people and design. It writes \`cera/sites/shop/\` and \`app/sites/shop/\`, defines the site in \`cera/server.tsx\`, and adds its row to the local database. The site is then at /shop and its admin at /admin/shop (the first site's moves to /admin/default). \`--domain shop.example.com\` gives it a domain; \`npm run go-live\` adds the sites' domains to the Vercel project. Network admins set names, path prefixes and domains at /admin/network.
+
 ## Updating Cera
 
 \`npm install @lateraltranslucence/cera@latest\`, then copy in any new files from \`node_modules/@lateraltranslucence/cera/supabase/migrations\` and run \`npx supabase migration up\` (and \`npx supabase db push --linked\` for the hosted project). A site made from a Cera checkout (\`npm run new-site\`) has Cera in \`vendor/cera.tgz\` instead; update it from the checkout with \`npm run update-site\`.
@@ -109,4 +117,4 @@ To do it by hand instead: set \`NEXT_PUBLIC_SUPABASE_URL\`, \`NEXT_PUBLIC_SUPABA
 `,
 );
 
-console.log(`template/ synced: ${files.length - LEFT_OUT.size} site files and the migrations.`);
+console.log(`template/ synced: ${copied} site files and the migrations.`);

@@ -95,8 +95,10 @@ test('staff can read working copies; anon and role-less users cannot', async () 
   const id = crypto.randomUUID();
   await save(page(id, 'staff-only', 'Staff'), 0, false);
   const sql = 'select title from public.cera_pages where id = $1';
-  assert.deepEqual(await queryAs(db, 'authenticated', sql, [id], { app_metadata: { cera_role: 'viewer' } }), [{ title: 'Staff' }]);
-  assert.deepEqual(await queryAs(db, 'authenticated', sql, [id], { app_metadata: {} }), []);
+  assert.deepEqual(await queryAs(db, 'authenticated', sql, [id], { sub: viewer }), [{ title: 'Staff' }]);
+  assert.deepEqual(await queryAs(db, 'authenticated', sql, [id], { sub: nobody }), []);
+  // The role is read from the site's members, not from what a session claims.
+  assert.deepEqual(await queryAs(db, 'authenticated', sql, [id], { sub: nobody, app_metadata: { cera_role: 'admin' } }), []);
   assert.deepEqual(await queryAs(db, 'anon', sql, [id]), []);
 });
 

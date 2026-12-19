@@ -24,16 +24,18 @@ function toForm(id: string, row: Row, version: number, status: 'published' | 'dr
   return publicForm(readPage(formType, stored, { status }).page, version);
 }
 
-/** The live version of a form, or null if it isn't published. */
-export async function getLiveForm(client: SupabaseClient, formId: string): Promise<PublicForm | null> {
+/** Limits a query to a site's rows, when one is named. */
+function onSite<Query>(query: Query, site: string | undefined): Query {
+  return site ? (query as unknown as { eq(column: string, value: unknown): Query }).eq('site_id', site) : query;
+}
+
+/** The live version of a form, or null if it isn't published (or, with `site`, isn't that site's). */
+export async function getLiveForm(client: SupabaseClient, formId: string, options: { site?: string } = {}): Promise<PublicForm | null> {
   if (!UUID.test(formId)) return null;
-  const { data, error } = await client
-    .from('cera_page_revisions')
-    .select(`page_version, ${COLUMNS}`)
-    .eq('page_id', formId)
-    .eq('content_type', formType.name)
-    .eq('is_published', true)
-    .maybeSingle();
+  const { data, error } = await onSite(
+    client.from('cera_page_revisions').select(`page_version, ${COLUMNS}`).eq('page_id', formId).eq('content_type', formType.name).eq('is_published', true),
+    options.site,
+  ).maybeSingle();
   if (error) fail(error);
   if (!data) return null;
   const row = data as Row & { page_version: number };
@@ -41,9 +43,9 @@ export async function getLiveForm(client: SupabaseClient, formId: string): Promi
 }
 
 /** A form's working copy, for draft-mode preview. */
-export async function getDraftForm(client: SupabaseClient, formId: string): Promise<PublicForm | null> {
+export async function getDraftForm(client: SupabaseClient, formId: string, options: { site?: string } = {}): Promise<PublicForm | null> {
   if (!UUID.test(formId)) return null;
-  const { data, error } = await client.from('cera_pages').select(`version, ${COLUMNS}`).eq('id', formId).eq('content_type', formType.name).maybeSingle();
+  const { data, error } = await onSite(client.from('cera_pages').select(`version, ${COLUMNS}`).eq('id', formId).eq('content_type', formType.name), options.site).maybeSingle();
   if (error) fail(error);
   if (!data) return null;
   const row = data as Row & { version: number };
@@ -55,10 +57,10 @@ export async function getDraftForm(client: SupabaseClient, formId: string): Prom
  * version normally, the working copy in draft-mode preview. `endpoint` is
  * where the form posts (see `createFormHandler` in `cera/next`).
  */
-export function createFormResolver(client: SupabaseClient, options: { draft: boolean; endpoint?: string }): FormResolver {
+export function createFormResolver(client: SupabaseClient, options: { draft: boolean; endpoint?: string; site?: string }): FormResolver {
   return {
     endpoint: options.endpoint ?? DEFAULT_FORM_ENDPOINT,
-    byId: (id) => (options.draft ? getDraftForm(client, id) : getLiveForm(client, id)),
+    byId: (id) => (options.draft ? getDraftForm(client, id, { site: options.site }) : getLiveForm(client, id, { site: options.site })),
   };
 }
 
@@ -107,9 +109,14 @@ export interface Submission {
 
 type SubmissionRow = { id: string; form_id: string; form_version: number; data: SubmissionValue[]; email: string | null; page_path: string | null; created_at: string };
 
-/** Submissions newest first, for one form or all, `limit` at a time (default 50), older than `before` (a `createdAt`). */
-export async function listSubmissions(client: SupabaseClient, options: { formId?: string; before?: string; limit?: number } = {}): Promise<Submission[]> {
-  const { data, error } = await client.rpc('cera_list_submissions', { p_form_id: options.formId ?? null, p_before: options.before ?? null, p_limit: options.limit ?? 50 });
+/** Submissions newest first, for one form or all (of `site`, when named), `limit` at a time (default 50), older than `before` (a `createdAt`). */
+export async function listSubmissions(client: SupabaseClient, options: { formId?: string; before?: string; limit?: number; site?: string } = {}): Promise<Submission[]> {
+  const { data, error } = await client.rpc('cera_list_submissions', {
+    p_form_id: options.formId ?? null,
+    p_before: options.before ?? null,
+    p_limit: options.limit ?? 50,
+    p_site: options.site ?? null,
+  });
   if (error) fail(error);
   return ((data as SubmissionRow[] | null) ?? []).map((row) => ({
     id: row.id,
@@ -123,8 +130,8 @@ export async function listSubmissions(client: SupabaseClient, options: { formId?
 }
 
 /** How many submissions each form has, and the newest one's time. */
-export async function submissionCounts(client: SupabaseClient): Promise<Map<string, { total: number; latest: string }>> {
-  const { data, error } = await client.rpc('cera_submission_counts');
+export async function submissionCounts(client: SupabaseClient, options: { site?: string } = {}): Promise<Map<string, { total: number; latest: string }>> {
+  const { data, error } = await client.rpc('cera_submission_counts', { p_site: options.site ?? null });
   if (error) fail(error);
   return new Map(((data as Array<{ form_id: string; total: number; latest: string }> | null) ?? []).map((row) => [row.form_id, { total: row.total, latest: row.latest }]));
 }
@@ -132,7 +139,7 @@ export async function submissionCounts(client: SupabaseClient): Promise<Map<stri
 /**
  * Deletes submissions: the given `ids` (within `formId`, when given), or all
  * of `formId`'s. Returns how many went. Service-role client only; the
- * database checks that `userId` is an admin or editor.
+ * database deletes only those of sites where `userId` is an admin or editor.
  */
 export async function deleteSubmissions(client: SupabaseClient, options: { ids?: string[]; formId?: string; userId: string }): Promise<number> {
   const { data, error } = await client.rpc('cera_delete_submissions', { p_ids: options.ids ?? null, p_form_id: options.formId ?? null, p_user: options.userId });
@@ -145,7 +152,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * Whether a confirmation email may go to this submission's address now, and
  * if so, records it: at most one per address per `perAddressHours` (24) and
- * `hourlyMax` (50) an hour across the site, so a form can't be used to email
+ * `hourlyMax` (50) an hour across the form's site, so a form can't be used to email
  * strangers. Service-role client only.
  */
 export async function claimConfirmation(client: SupabaseClient, submissionId: string, options: { perAddressHours?: number; hourlyMax?: number } = {}): Promise<boolean> {
