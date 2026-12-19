@@ -270,6 +270,14 @@ function createOne<const Types extends readonly AnyContentType[]>(options: CeraO
   };
   const siteId = async () => scope?.id();
   const siteBaseNow = async () => (scope ? scope.base() : '');
+  /**
+   * The public site has nothing to show while its row isn't in the site list:
+   * a row added outside the admin takes up to a minute to appear, and the
+   * proxy can know it first. Not found, rather than an error.
+   */
+  const listedOrNotFound = async () => {
+    if (network && !(await network.sites()).some((site) => site.key === network.key)) notFound();
+  };
   const cached = { site: scope?.key };
   /** Cera's endpoints for this site: under /sites/<key> when it's one of several. */
   const siteApi = scope ? `${apiPath}/sites/${scope.key}` : apiPath;
@@ -686,6 +694,7 @@ function createOne<const Types extends readonly AnyContentType[]>(options: CeraO
     const match = matchRoute(views.routedTypes, address ? address.split('/') : []);
     if (!match) return null;
     const { types, slug } = match;
+    await listedOrNotFound();
     const { isEnabled: draft } = await draftMode();
     const site = await siteId();
     const working = draft ? await findDraftPage(serviceClient(), types, slug, { onIssue: logIssue(slug), site }) : await publishedPage(site, types[0]!.route!, slug);
@@ -738,6 +747,7 @@ function createOne<const Types extends readonly AnyContentType[]>(options: CeraO
    */
   const loadMenu = cache(async (slug: string): Promise<MenuLink[]> => {
     if (!menusType) throw new Error('createCera: loadMenu needs the Menu content type (menuType from @lateraltranslucence/cera/menus) in contentTypes.');
+    await listedOrNotFound();
     const { isEnabled: draft } = await draftMode();
     const [site, base] = [await siteId(), await siteBaseNow()];
     if (!draft) return liveMenu(site, base, slug);
@@ -750,7 +760,10 @@ function createOne<const Types extends readonly AnyContentType[]>(options: CeraO
    * `/shop/about` where the site is served under a prefix, and unchanged on
    * its own domain. For links a layout writes itself (the logo's, say).
    */
-  const href = async (path = '/'): Promise<string> => withBase(await siteBaseNow(), path);
+  const href = async (path = '/'): Promise<string> => {
+    await listedOrNotFound();
+    return withBase(await siteBaseNow(), path);
+  };
 
   /** Says so in draft-mode preview, with a link out of it. Nothing otherwise. Styled by `.draft-banner`. */
   async function PreviewBanner() {
