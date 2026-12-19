@@ -257,11 +257,21 @@ test('createCera with several sites: each by its key, with its own content types
   assert.equal((await cera.routes.POST(new Request('https://example.com/api/cera/sites/shop/search', { method: 'POST' }), at(['sites', 'shop', 'search']))).status, 405);
 });
 
+test('a site whose row isn’t in the site list yet is not found, not an error', async () => {
+  // In code, and the proxy may already know it, but this server's list is up to a minute behind.
+  const cera = network({ sites: [defineSite({ key: 'default', contentTypes }), defineSite({ key: 'shop', contentTypes: [landingPage, menuType] })], siteList: async () => [main] });
+  const notFound = (error: unknown) => /^NEXT_HTTP_ERROR_FALLBACK;404$/.test((error as { digest?: string }).digest ?? '');
+  const shop = cera.site('shop');
+  await assert.rejects(shop.SitePage({ params: Promise.resolve({ path: [] }) }), notFound);
+  await assert.rejects(shop.siteMetadata({ params: Promise.resolve({ path: ['hats'] }) }), notFound);
+  await assert.rejects(shop.loadMenu('main'), notFound);
+  await assert.rejects(shop.href('/'), notFound);
+  // The sites that are listed carry on.
+  assert.equal(await cera.href('/about'), '/about');
+});
+
 test('createCera with several sites: keys are checked', () => {
   assert.throws(() => defineSite({ key: 'My Shop', contentTypes }), /can't be a site's key/);
   assert.throws(() => network({ sites: [] }), /`sites` is empty/);
   assert.throws(() => network({ sites: [defineSite({ key: 'shop', contentTypes }), defineSite({ key: 'shop', contentTypes })] }), /two sites have the key "shop"/);
-  // A site that's in code but not in the database says so when it's used.
-  const cera = network({ siteList: async () => [main] });
-  return assert.rejects(cera.site('shop').href('/'), /the site "shop" isn't in the database/);
 });
