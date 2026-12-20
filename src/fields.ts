@@ -40,6 +40,12 @@ export interface Field<Kind extends string = string, Schema = z.ZodType, Config 
   readonly meta: FieldMeta;
   readonly config: Config;
   readonly schema: Schema;
+  /**
+   * Set by `required: true`. The schema only says the value's type; a save
+   * also checks that a required field has a value (document.ts), so an empty
+   * string doesn't count.
+   */
+  readonly required?: boolean;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -60,7 +66,8 @@ export type InferFields<Fields extends FieldMap> = Simplify<
 >;
 
 /**
- * Optional by default. `required: true` → non-optional.
+ * Optional by default. `required: true` → non-optional, and a save reports
+ * the field when it is empty (see `Field.required`).
  * `default` → non-optional in the stored output (Zod fills it in on parse).
  */
 export type Finalize<Schema extends z.ZodType, Options> =
@@ -82,10 +89,11 @@ function metaOf(meta: FieldMeta): FieldMeta {
 function buildField<Kind extends string, Schema, Config = undefined>(
   kind: Kind,
   schema: Schema,
-  options: FieldMeta,
+  options: FieldMeta & { required?: boolean },
   config?: Config,
 ): Field<Kind, Schema, Config> {
-  return { kind, schema, meta: metaOf(options), config: config as Config };
+  const built = { kind, schema, meta: metaOf(options), config: config as Config };
+  return options.required === true ? { ...built, required: true } : built;
 }
 
 /** Runtime: field map → Zod object shape. */

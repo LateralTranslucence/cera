@@ -31,7 +31,7 @@ Inside this repository, the package's own imports resolve to `src/` through the 
 
 Cera brings landing pages, simple pages and admin pages (`@lateraltranslucence/cera/pages`), with their views and the Team screen; `extendContentType` adds fields to one. A site is one folder, `sites/<key>/` (the first site's is `sites/default/`), and its own content types live in its `content-types/`, one file each. A new one needs:
 
-1. **The definition:** `sites/default/content-types/case-study.ts`, a `defineContentType` call. It covers its fields (`boxes`) and panels, its `route` (e.g. `/case-studies/[slug]`), SEO and JSON-LD, and how the admin shows it (`editor`: its sidebar icon, group, address and names). Field labels are optional: `imageCredit: field.text()` is labeled "Image credit".
+1. **The definition:** `sites/default/content-types/case-study.ts`, a `defineContentType` call. It covers its fields (`boxes`) and panels, its `route` (e.g. `/case-studies/[slug]`), SEO and JSON-LD, and how the admin shows it (`editor`: its sidebar icon, group, address and names). Field labels are optional: `imageCredit: field.text()` is labeled "Image credit". Fields are optional too; `required: true` makes one that must have a value: left empty (or only spaces), the page saves as a draft with a warning at the field ("Image credit is required.") and can't be published.
 2. **A view,** if it has pages of its own: `sites/default/components/CaseStudyView.tsx`, given `{ page, contentType, loadContext }`. Cera's `site.css` styles what Cera renders; the site's own stylesheet gives the look.
 3. **One line each** in the site's `content-types/index.ts` (`contentTypes`) and in `views` in its `site.tsx` (`case_study: CaseStudyView`).
 

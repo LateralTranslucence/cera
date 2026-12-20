@@ -15,9 +15,10 @@
  */
 import { z } from 'zod';
 import type { AnyContentType, BoxMap, PageOf, PageStatus } from './content-type.ts';
-import type { FieldMap } from './fields.ts';
+import type { AnyField, FieldMap } from './fields.ts';
 import type { AnyPanel } from './panel.ts';
 import { upgradePanel, type StoredPanel } from './migrate.ts';
+import { humanize } from './text.ts';
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
@@ -113,12 +114,65 @@ function envelopeIssues(error: z.ZodError): PageIssue[] {
 /* Field maps                                                          */
 /* ------------------------------------------------------------------ */
 
+/** Rich text that shows something without any text: an image, a rule, an embed. */
+const VISIBLE_HTML = /<(?:img|hr|iframe|video|audio|svg|picture|object|embed)\b/i;
+
+const blank = (value: unknown): boolean => value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
+
+/**
+ * Whether a field's value is empty: nothing, or text that is only spaces. For
+ * rich text, markup around no text ("<p></p>", "<p>&nbsp;</p>"); for an image
+ * link, no address; for a call to action, neither text nor address.
+ */
+function isEmptyValue(field: AnyField, value: unknown): boolean {
+  if (blank(value)) return true;
+  if (field.kind === 'html' && typeof value === 'string') {
+    return !VISIBLE_HTML.test(value) && value.replace(/<[^>]*>/g, '').replace(/&nbsp;|&#160;|&#xa0;/gi, ' ').trim() === '';
+  }
+  if (typeof value === 'object' && !Array.isArray(value)) {
+    const object = value as Record<string, unknown>;
+    if (field.kind === 'imageLink') return blank(object.url);
+    if (field.kind === 'cta') return blank(object.text) && blank(object.url);
+  }
+  return false;
+}
+
+/**
+ * The required fields under `path` that have no value, repeater items
+ * included. A field left out counts as having a value when it has a default,
+ * since the schema fills that in.
+ */
+function requiredIssues(fields: FieldMap, input: unknown, path: IssuePath, severity: PageIssue['severity'], panelId?: string): PageIssue[] {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return [];
+  const issues: PageIssue[] = [];
+  for (const [key, field] of Object.entries(fields)) {
+    let value = (input as Record<string, unknown>)[key];
+    if (field.required) {
+      if (value === undefined) {
+        const filled = (field.schema as z.ZodType).safeParse(undefined);
+        if (filled.success) value = filled.data;
+      }
+      if (isEmptyValue(field, value)) {
+        issues.push({ severity, code: 'invalid-field', path: [...path, key], message: `${field.meta.label ?? humanize(key)} is required.`, panelId });
+      }
+    } else if (field.kind === 'repeater' && Array.isArray(value)) {
+      const itemFields = (field.config as { fields: FieldMap }).fields;
+      value.forEach((item, index) => issues.push(...requiredIssues(itemFields, item, [...path, key, index], severity, panelId)));
+    }
+  }
+  return issues;
+}
+
 /**
  * Validates `input` against a field map one field at a time.
  *
  * - `fallback` (reads): a failing field is replaced by its default, or removed
  *   if it has none. `complete` is false when a required field has no valid value.
- * - `keep` (saves): a failing field keeps the editor's raw value.
+ *   An empty required value that is already stored still reads: only a save
+ *   asks for it to be filled in.
+ * - `keep` (saves): a failing field keeps the editor's raw value. A required
+ *   field with no value is reported as "<Label> is required.", in place of
+ *   whatever the schema says about the empty value.
  *
  * Keys not in the field map are always kept.
  */
@@ -134,6 +188,11 @@ function parseFields(
   const issues: PageIssue[] = [];
   let complete = true;
 
+  const required = mode === 'keep' ? requiredIssues(fields, input, path, severity, panelId) : [];
+  const requiredAt = new Set(required.map((issue) => issue.path.join('\u0000')));
+  if (required.length > 0) complete = false;
+  issues.push(...required);
+
   for (const [key, field] of Object.entries(fields)) {
     const schema = field.schema as z.ZodType;
     const result = schema.safeParse(input[key]);
@@ -143,7 +202,10 @@ function parseFields(
       continue;
     }
     for (const issue of result.error.issues) {
-      issues.push({ severity, code: 'invalid-field', path: [...path, key, ...toPath(issue.path)], message: issue.message, panelId });
+      const at = [...path, key, ...toPath(issue.path)];
+      // "Season is required." already says it; drop the schema's own complaint about the empty value.
+      if (requiredAt.has(at.join('\u0000'))) continue;
+      issues.push({ severity, code: 'invalid-field', path: at, message: issue.message, panelId });
     }
     if (mode === 'keep') {
       complete = false;

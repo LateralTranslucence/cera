@@ -20,3 +20,11 @@ export function plainText(html: string | undefined | null, maxLength?: number): 
     .trim();
   return maxLength === undefined ? text : text.slice(0, maxLength);
 }
+
+/** "anchorId" → "Anchor id". Used when a field has no label. */
+export function humanize(key: string): string {
+  // Short keys are usually acronyms: "seo" → "SEO", "cta" → "CTA".
+  if (/^[a-z]{2,3}$/.test(key)) return key.toUpperCase();
+  const words = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[-_]+/g, ' ').toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
