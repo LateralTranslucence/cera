@@ -149,7 +149,7 @@ examples/
 test/
   types.test.ts     compile-time assertions on inferred types (Equal/Expect)
   runtime.test.ts   validation, defaults, migrations, hooks, guards
-  document.test.ts  forgiving reads, lossless saves, draft vs publish, beforeSave
+  document.test.ts  forgiving reads, lossless saves, draft vs publish, beforeSave, required fields
   sql.test.ts       the migrations: publishing, conflicts, roles, RLS
   supabase.test.ts  end to end: savePage → SQL → getPublishedPage / getPageForEditing
   render.test.ts    <Panels> output, hidden panels, a panel that fails to load
@@ -188,7 +188,7 @@ test/
 3. **Panels are an ordered JSONB array** on the page row, not numbered flat keys. Each instance looks like `{ id, type, v, hidden, data }`. Reordering is an array move.
 4. **One definition per panel.** Admin form, validation, stored type and component props all come from `fields`. There is no separate `set_panel_types()` list and no `PanelLoader` map to keep in sync.
 5. **Zod is the runtime schema.** Defaults are applied on parse, so components never need fallback logic like `Number(x) || 3`.
-6. **Optional by default.** `required: true` makes a field non-optional, and `default` makes it always present. `toggle`, `perRow`, `ctas`, `gallery`, `repeater`, `relation` and `background` always have a value.
+6. **Optional by default.** `required: true` makes a field non-optional, and `default` makes it always present. Required means *has a value*, and that is checked on save, not in the schema (decided 2026-12-20): `required: true` sets `Field.required`, and a save reports a required field with no value as "<Label> is required." at the field's path (code `invalid-field`: an error on publish, a warning on a draft), in place of the schema's own message about the empty value. Empty is: left out, `null`, or a string of only spaces, for every kind that takes `required` (text, textarea, url, icon, svg, email, phone, dateTime, timezone, select, number, media); for `html`, markup around no text (`<p></p>`, `<p>&nbsp;</p>`) unless it holds an image, rule or embed; for `imageLink`, no address; for `cta`, neither text nor address. Required fields inside repeater items are checked too. A field left out that has a `default` has a value (the default); one emptied to `''` does not. Reads don't run this check: a stored page whose required field is `''` still reads and renders, and is asked for the value the next time it is saved. `toggle`, `perRow`, `ctas`, `gallery`, `repeater`, `relation` and `background` always have a value.
 7. **Repeater items get `_id`.** This gives a stable React key and drag-and-drop identity.
 8. **`relation` is always `string[]`.** Use `limit: 1` for a single pick.
 9. **Panel versioning.** `version` plus `migrations[n]` (n → n+1). `definePanel` throws if a migration step is missing. Stored panels are upgraded *before* validation.
