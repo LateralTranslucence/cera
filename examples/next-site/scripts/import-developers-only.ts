@@ -25,7 +25,8 @@ import { createClient } from '@supabase/supabase-js';
 import type { AnyContentType, MediaRef, StoredPage } from '@lateraltranslucence/cera';
 import { toMediaRef } from '@lateraltranslucence/cera';
 import { finishMediaUpload, listCeraUsers, MEDIA_BUCKET, mediaPathFor, mediaUrl, prepareMediaUpload, savePage } from '@lateraltranslucence/cera/supabase';
-import { backgroundColors, formType, landingPage, simplePage } from '../cera/index.ts';
+import { backgroundColors } from '../cera/colors.ts';
+import { formType, landingPage, simplePage } from '../sites/default/content-types/index.ts';
 
 const argument = (name: string) => {
   const index = process.argv.indexOf(name);

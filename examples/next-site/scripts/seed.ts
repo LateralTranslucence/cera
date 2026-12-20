@@ -13,7 +13,7 @@
  *
  *   node --env-file=.env.hosted --import tsx scripts/seed.ts --only panels
  *
- * Where the install has the example's second site (cera/sites/handbook/, as
+ * Where the install has the example's second site (sites/handbook/, as
  * `npm run add-site -- handbook` makes it), the seed also adds its database
  * row and publishes its home page, one more page and its menu.
  */
@@ -25,7 +25,7 @@ import type { StoredPage } from '@lateraltranslucence/cera';
 import { getPageForEditing, putCeraMember, savePage } from '@lateraltranslucence/cera/supabase';
 import { menuType } from '@lateraltranslucence/cera/menus';
 import { landingPage as handbookLandingPage } from '@lateraltranslucence/cera/pages';
-import { landingPage } from '../cera/index.ts';
+import { landingPage } from '../sites/default/content-types/index.ts';
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const secret = process.env.SUPABASE_SECRET_KEY;
@@ -438,7 +438,7 @@ async function handbookSite(): Promise<string> {
   return (added.data as { id: string }).id;
 }
 
-if (!only && existsSync(join(import.meta.dirname, '..', 'cera', 'sites', 'handbook'))) {
+if (!only && existsSync(join(import.meta.dirname, '..', 'sites', 'handbook'))) {
   const site = await handbookSite();
   // The seed's editor needs a role on this site too.
   await putCeraMember(admin, { userId, role: 'editor', site });

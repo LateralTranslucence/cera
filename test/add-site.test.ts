@@ -1,9 +1,12 @@
-// Adding a site to an install (examples/next-site/lib/add-site.ts): its files, and the change to cera/server.tsx.
+// Adding a site to an install (examples/next-site/lib/add-site.ts): its folder, and the change to cera/server.tsx.
+// And the public/ folder built from every site's static files (examples/next-site/lib/site-files.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { camel, devPort, keyProblem, nameFromKey, parseAddSite, siteFiles, wireSite } from '../examples/next-site/lib/add-site.ts';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { camel, devPort, keyProblem, layoutProblem, nameFromKey, parseAddSite, siteFiles, SITES_COMMENT, wireSite } from '../examples/next-site/lib/add-site.ts';
 
 const repo = join(import.meta.dirname, '..');
 const example = join(repo, 'examples', 'next-site');
@@ -30,60 +33,59 @@ test('what was asked: the key, a name, a prefix (the key unless said otherwise) 
   }
 });
 
-test('the example’s second site is what add-site writes', () => {
+test('the example’s second site is what add-site writes: one folder, and the route files Next needs', () => {
   const files = siteFiles('handbook', 'Handbook');
   assert.deepEqual(Object.keys(files), [
-    'cera/sites/handbook/index.ts',
-    'cera/sites/handbook/admin-client.tsx',
+    'sites/handbook/site.tsx',
+    'sites/handbook/content-types.ts',
+    'sites/handbook/admin-client.tsx',
+    'sites/handbook/layout.tsx',
+    'sites/handbook/page.tsx',
+    'sites/handbook/styles/site.css',
+    'sites/handbook/public/handbook/.gitkeep',
     'app/sites/handbook/layout.tsx',
     'app/sites/handbook/[[...path]]/page.tsx',
-    'app/sites/handbook/site.css',
   ]);
   for (const [path, text] of Object.entries(files)) assert.equal(read(example, path), text, path);
   // Its own names in code, whatever the key.
   const shop = siteFiles('my-shop');
-  assert.match(shop['cera/sites/my-shop/admin-client.tsx']!, /export function MyShopAdminClient/);
-  assert.match(shop['app/sites/my-shop/layout.tsx']!, /const myShop = cera\.site\('my-shop'\);/);
-  assert.match(shop['app/sites/my-shop/layout.tsx']!, /title: \{ default: "My shop"/);
+  assert.match(shop['sites/my-shop/site.tsx']!, /export const myShopSite = defineSite\(\{ key: 'my-shop', contentTypes: myShopTypes, Client: MyShopAdminClient \}\);/);
+  assert.match(shop['sites/my-shop/admin-client.tsx']!, /export function MyShopAdminClient/);
+  assert.match(shop['sites/my-shop/layout.tsx']!, /const myShop = cera\.site\('my-shop'\);/);
+  assert.match(shop['sites/my-shop/layout.tsx']!, /title: \{ default: "My shop"/);
+  // What's in app/ only hands the route over, and keeps the settings Next reads from the route file.
+  assert.equal(shop['app/sites/my-shop/layout.tsx']!.split('\n')[1], "export { default, metadata } from '@/sites/my-shop/layout.tsx';");
+  assert.match(shop['app/sites/my-shop/[[...path]]/page.tsx']!, /^export \{ default, generateMetadata \} from '@\/sites\/my-shop\/page\.tsx';\n.*\nexport const dynamic = 'force-dynamic';\n$/m);
+  assert.doesNotMatch(shop['sites/my-shop/page.tsx']!, /dynamic/);
 });
 
-test('an install with one site becomes one with several, its own site as default', () => {
+test('an install with one site becomes one with several, its own site first', () => {
   // What create-cera gives a new site.
   const single = read(repo, 'packages', 'create-cera', 'overrides', 'cera', 'server.tsx');
   const wired = wireSite(single, 'shop');
   assert.equal(wired.ok, true, JSON.stringify(wired));
   if (!wired.ok) return;
-  assert.match(wired.source, /import \{ createCera, defineSite \} from '@lateraltranslucence\/cera\/next';/);
-  assert.match(wired.source, /import \{ contentTypes \} from '\.\/index\.ts';\nimport \{ ShopAdminClient \} from '\.\/sites\/shop\/admin-client\.tsx';\nimport \{ shopTypes \} from '\.\/sites\/shop\/index\.ts';\n/);
-  assert.ok(
-    wired.source.includes(
-      [
-        '  sites: [',
-        "    // Your own types' views, by type name, e.g. { case_study: CaseStudyView }.",
-        "    defineSite({ key: 'default', contentTypes, views: {} }),",
-        "    defineSite({ key: 'shop', contentTypes: shopTypes, Client: ShopAdminClient }),",
-        '  ],',
-        '  Client: CeraAdminClient,',
-      ].join('\n'),
-    ),
-    wired.source,
-  );
-  assert.ok(!/\n  contentTypes,\n/.test(wired.source));
+  assert.match(wired.source, /import \{ defaultSite \} from '@\/sites\/default\/site\.tsx';\nimport \{ shopSite \} from '@\/sites\/shop\/site\.tsx';\n/);
+  assert.ok(wired.source.includes(['export const cera = createCera({', `  ${SITES_COMMENT}`, '  sites: [', '    defaultSite,', '    shopSite,', '  ],', '  // The admin’s browser side'.replace('’', "'")].join('\n')), wired.source);
+  assert.doesNotMatch(wired.source, /defaultSite\.(contentTypes|views)/);
+  assert.doesNotMatch(wired.source, /One site so far/);
 
   // One more, after the others.
   const again = wireSite(wired.source, 'blog');
   assert.equal(again.ok, true);
   if (!again.ok) return;
-  assert.ok(again.source.includes("    defineSite({ key: 'shop', contentTypes: shopTypes, Client: ShopAdminClient }),\n    defineSite({ key: 'blog', contentTypes: blogTypes, Client: BlogAdminClient }),\n  ],"), again.source);
-  assert.equal(again.source.match(/defineSite \}/g)?.length, 1);
+  assert.ok(again.source.includes('    defaultSite,\n    shopSite,\n    blogSite,\n  ],'), again.source);
+  assert.match(again.source, /import \{ shopSite \} from '@\/sites\/shop\/site\.tsx';\nimport \{ blogSite \} from '@\/sites\/blog\/site\.tsx';\n/);
   // Asked twice: nothing changes.
   assert.deepEqual(wireSite(again.source, 'blog'), { ok: true, source: again.source, already: true });
 });
 
-test('the example defines its two sites the way add-site would', () => {
+test('the example lists its two sites the way add-site would', () => {
   const server = read(example, 'cera', 'server.tsx');
   assert.deepEqual(wireSite(server, 'handbook'), { ok: true, source: server, already: true });
-  assert.equal(wireSite(server, 'shop').ok, true);
+  assert.ok(server.includes(`  ${SITES_COMMENT}\n  sites: [\n    defaultSite,\n    handbookSite,\n  ],`));
+  const more = wireSite(server, 'shop');
+  assert.ok(more.ok && more.source.includes('    handbookSite,\n    shopSite,\n  ],'));
 });
 
 test('a server.tsx Cera didn’t write is left alone, with the change to make', () => {
@@ -91,8 +93,58 @@ test('a server.tsx Cera didn’t write is left alone, with the change to make', 
   const wired = wireSite(own, 'shop');
   assert.equal(wired.ok, false);
   if (wired.ok) return;
-  assert.match(wired.instructions, /defineSite\(\{ key: 'shop', contentTypes: shopTypes, Client: ShopAdminClient \}\),/);
-  assert.match(wired.instructions, /import \{ shopTypes \} from '\.\/sites\/shop\/index\.ts';/);
+  assert.match(wired.instructions, /import \{ shopSite \} from '@\/sites\/shop\/site\.tsx';/);
+  assert.match(wired.instructions, / {4}defaultSite,\n {4}shopSite,/);
+  // So is one from before sites had folders (contentTypes and views named in the file itself).
+  const earlier = "import { createCera } from '@lateraltranslucence/cera/next';\nimport { contentTypes } from './index.ts';\n\nexport const cera = createCera({\n  contentTypes,\n  views: {},\n});\n";
+  assert.equal(wireSite(earlier, 'shop').ok, false);
+  // But a site that install already defines the earlier way is not added twice.
+  const defined = "sites: [\n  defineSite({ key: 'shop', contentTypes: shopTypes }),\n],";
+  assert.deepEqual(wireSite(defined, 'shop'), { ok: true, source: defined, already: true });
+});
+
+test('an install from before sites had folders is told so, and nothing is written', () => {
+  const template = (path: string) => existsSync(join(example, path));
+  assert.equal(layoutProblem(template), null);
+  const earlier = new Set(['cera/index.ts', 'cera/server.tsx', 'cera/sites/handbook/index.ts', 'lib/add-site.ts']);
+  const problem = layoutProblem((path) => earlier.has(path));
+  assert.match(problem!, /Nothing was changed/);
+  assert.match(problem!, /#moving-an-install-to-one-folder-per-site/);
+});
+
+test('static files: each site’s public folder, laid over one another into public/', () => {
+  const root = mkdtempSync(join(tmpdir(), 'cera-site-files-'));
+  const write = (path: string, text = path) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  };
+  const run = () => spawnSync(process.execPath, ['--import', import.meta.resolve('tsx'), '-e', `import(${JSON.stringify(join(example, 'lib', 'site-files.ts'))}).then((files) => files.buildPublic())`], { cwd: root, encoding: 'utf8' });
+  try {
+    // No site has static files of its own: a public/ someone keeps by hand is left alone.
+    write('public/kept.txt');
+    write('sites/default/site.tsx');
+    assert.equal(run().status, 0);
+    assert.equal(readFileSync(join(root, 'public', 'kept.txt'), 'utf8'), 'public/kept.txt');
+
+    write('sites/default/public/favicon.svg', 'main');
+    write('sites/shop/public/shop/logo.svg', 'shop');
+    write('sites/shop/public/shop/.gitkeep', '');
+    const built = run();
+    assert.equal(built.status, 0, built.stderr);
+    assert.equal(readFileSync(join(root, 'public', 'favicon.svg'), 'utf8'), 'main');
+    assert.equal(readFileSync(join(root, 'public', 'shop', 'logo.svg'), 'utf8'), 'shop');
+    // Rebuilt from the sites' folders: what was only in public/ is gone, and dotfiles aren't served.
+    assert.equal(existsSync(join(root, 'public', 'kept.txt')), false);
+    assert.equal(existsSync(join(root, 'public', 'shop', '.gitkeep')), false);
+
+    // Two sites with a file at one address stop the build.
+    write('sites/blog/public/favicon.svg', 'blog');
+    const clash = run();
+    assert.notEqual(clash.status, 0);
+    assert.match(clash.stderr, /Two sites have a static file at \/favicon\.svg/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('the addresses add-site prints use the site’s own dev port', () => {

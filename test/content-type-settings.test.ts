@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { breadcrumbsFor, canEditContentType, defineContentType, field, readPage, type StoredPage } from '../src/index.ts';
 import { getPageForEditing, getPrivateBoxes, getPublishedPage, restoreRevision, savePage } from '../src/supabase/index.ts';
-import { landingPage } from '../examples/next-site/cera/content-types/landing-page.ts';
+import { landingPage } from '../examples/next-site/sites/default/content-types/landing-page.ts';
 import { simplePage } from '../src/pages/simple-page.ts';
 import { adminPage } from '../src/pages/admin-page.ts';
 import { addUser, createTestDb, fakeSupabase } from './support/db.ts';

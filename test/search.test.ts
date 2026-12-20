@@ -9,7 +9,7 @@ import { readPage, type StoredPage } from '../src/index.ts';
 import { createSearchHandler, Panels } from '../src/next/index.ts';
 import { parseSearchQuery, searchQueryParams, searchSettingsOf, type SearchSettings } from '../src/panels/index.ts';
 import { createSearchResolver, savePage, unpublishPage } from '../src/supabase/index.ts';
-import { landingPage } from '../examples/next-site/cera/content-types/landing-page.ts';
+import { landingPage } from '../examples/next-site/sites/default/content-types/landing-page.ts';
 import { simplePage } from '../src/pages/simple-page.ts';
 import { addUser, createTestDb, fakeSupabase } from './support/db.ts';
 

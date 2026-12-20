@@ -14,17 +14,17 @@ const example = join(repo, 'examples', 'next-site');
 const template = join(here, 'template');
 
 // The example is the Developers Only site; a new site starts with Cera's own page types instead of its extensions of them.
-const LEFT_OUT = new Set(['README.md', 'package.json', 'next.config.ts', 'scripts/import-developers-only.ts', 'cera/content-types/landing-page.ts', 'components/LandingPageView.tsx']);
+const LEFT_OUT = new Set(['README.md', 'package.json', 'scripts/import-developers-only.ts', 'sites/default/content-types/landing-page.ts', 'sites/default/components/LandingPageView.tsx']);
 /** Files a new site gets instead of the example's (packages/create-cera/overrides). */
 const overrides = join(here, 'overrides');
-const OVERRIDDEN = ['cera/index.ts', 'cera/server.tsx'];
+const OVERRIDDEN = ['cera/server.tsx', 'cera/colors.ts', 'sites/default/site.tsx', 'sites/default/content-types/index.ts'];
 
 rmSync(template, { recursive: true, force: true });
 
 // The example's files that git tracks or would (so nothing ignored, like .env.local, is copied).
 const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: example, encoding: 'utf8' }).split('\n').filter(Boolean);
 // A new site starts with one site; `npm run add-site` adds more. The example's second one stays behind.
-const SECOND_SITE = ['cera/sites/', 'app/sites/'];
+const SECOND_SITE = ['sites/handbook/', 'app/sites/'];
 let copied = 0;
 for (const file of files) {
   if (LEFT_OUT.has(file) || SECOND_SITE.some((folder) => file.startsWith(folder))) continue;
@@ -66,13 +66,8 @@ writeFileSync(
   )}\n`,
 );
 
-writeFileSync(
-  join(template, 'next.config.ts'),
-  `import type { NextConfig } from 'next';\n\nconst config: NextConfig = {};\n\nexport default config;\n`,
-);
-
 // npm leaves .gitignore files out of packages, so it travels as "gitignore".
-writeFileSync(join(template, 'gitignore'), ['node_modules', '.next', 'next-env.d.ts', '.env*', '!.env.example', 'supabase/.branches', 'supabase/.temp', '*.tsbuildinfo', '.vercel', ''].join('\n'));
+writeFileSync(join(template, 'gitignore'), ['node_modules', '.next', 'next-env.d.ts', '.env*', '!.env.example', 'supabase/.branches', 'supabase/.temp', '*.tsbuildinfo', '.vercel', "# Built from each site's own static files (sites/<key>/public/), by lib/site-files.ts.", '/public/', ''].join('\n'));
 
 writeFileSync(
   join(template, 'README.md'),
@@ -96,14 +91,33 @@ Sign in to the admin with \`CERA_ADMIN_EMAIL\` / \`CERA_ADMIN_PASSWORD\` from \`
 
 ## Where things are
 
-- \`cera/\`: the content types (\`cera/index.ts\`: Cera's landing pages, simple pages and admin pages, forms, icons and menus, with your own from \`cera/content-types/\`), the background palette, and \`cera/server.tsx\`: \`createCera\`, with your types' views and admin screens of your own.
-- \`app/(site)\`: the public site, its layout and styles. Its pages (\`cera.SitePage\`), \`app/admin\` and \`app/api/cera\` are one file each that hand pages, every admin screen and Cera's handlers (forms, search, preview, cleanup) to the package, so updating Cera updates them.
-- \`components/\`: your types' views. Cera's page types bring their own (\`@lateraltranslucence/cera/pages/views\`), and \`extendContentType\` adds fields to one.
+A site is one folder in \`sites/\`, like a theme. Everything it is made of is there:
+
+\`\`\`
+sites/default/
+  site.tsx            what Cera is told: its content types and views
+  content-types/      its content types (index.ts lists them; your own go beside it, one file each)
+  admin-client.tsx    its admin's browser side
+  layout.tsx          its frame: header, menus, stylesheets
+  page.tsx            every page, and each page's metadata
+  components/         its views and components
+  styles/             its stylesheets
+  public/             its static files
+\`\`\`
+
+\`sites/default/\` is the site this install started with (its key is \`default\`). Cera's landing pages, simple pages and admin pages, forms, icons and menus are in its \`content-types/index.ts\`; Cera's page types bring their own views (\`@lateraltranslucence/cera/pages/views\`), and \`extendContentType\` adds fields to one.
+
+Outside the sites' folders:
+
+- \`cera/server.tsx\`: \`createCera\`, with the site (or the list of sites). \`cera/actions.ts\` is the admin's server action and \`cera/colors.ts\` the background palette every site's admin shares.
+- \`app/\` holds routes only, because Next serves routes from nowhere else. The files under \`app/(site)/\` (the first site) and \`app/sites/<key>/\` (each other one) are a line or two each: they hand the route to the site's folder, and keep the route's own settings (\`export const dynamic\`), which Next reads there. Don't put code there. \`app/admin\` and \`app/api/cera\` hand every admin screen and Cera's handlers (forms, search, preview, cleanup) to the package, so updating Cera updates them.
+- \`public/\` is not in git and is not edited: it is built from the sites' \`public/\` folders, laid over one another, when the dev server or a build starts (\`lib/site-files.ts\`, from \`next.config.ts\`), and kept up to date while the dev server runs. A file at \`sites/shop/public/shop/logo.svg\` is served at \`/shop/logo.svg\`, so keep each added site's files in a folder of its own name there (the first site's are at the top). Two sites with a file at the same address stops the build.
+- \`lib/\` and \`scripts/\`: the install's own tools (\`add-site\`, \`go-live\`, \`seed\`, \`env\`).
 - \`supabase/migrations\`: Cera's database. Newer Cera versions ship new migrations; copy them in and run \`npx supabase migration up\`.
 
 ## Another site
 
-\`npm run add-site -- shop\` adds a second site to this install: one deployment and one database, with its own content types, pages, media, people and design. It writes \`cera/sites/shop/\` and \`app/sites/shop/\`, defines the site in \`cera/server.tsx\`, and adds its row to the local database. The site is then at /shop and its admin at /admin/shop (the first site's moves to /admin/default). \`--domain shop.example.com\` gives it a domain; \`npm run go-live\` adds the sites' domains to the Vercel project. Network admins set names, path prefixes and domains at /admin/network.
+\`npm run add-site -- shop\` adds a second site to this install: one deployment and one database, with its own content types, pages, media, people and design. It writes the site's folder, \`sites/shop/\` (and the one-line route files in \`app/sites/shop/\`), lists the site in \`cera/server.tsx\`, and adds its row to the local database. The site is then at /shop and its admin at /admin/shop (the first site's moves to /admin/default). \`--domain shop.example.com\` gives it a domain; \`npm run go-live\` adds the sites' domains to the Vercel project. Network admins set names, path prefixes and domains at /admin/network.
 
 ## Updating Cera
 

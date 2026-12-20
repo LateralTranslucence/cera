@@ -21,7 +21,7 @@ import {
   siteIdOrDefault,
 } from '../src/supabase/index.ts';
 import type { StoredPage } from '../src/index.ts';
-import { landingPage } from '../examples/next-site/cera/content-types/landing-page.ts';
+import { landingPage } from '../examples/next-site/sites/default/content-types/landing-page.ts';
 import sample from '../examples/sample-page.json' with { type: 'json' };
 import { addMember, addSite, addUser, createTestDb, fakeSupabase, type FakeObject } from './support/db.ts';
 

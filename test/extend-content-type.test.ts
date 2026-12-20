@@ -4,7 +4,7 @@ import { extendContentType, rootTypeOf } from '../src/content-type.ts';
 import { field } from '../src/fields.ts';
 import { readPage } from '../src/document.ts';
 import { landingPage } from '../src/pages/landing-page.ts';
-import { landingPage as siteLandingPage } from '../examples/next-site/cera/content-types/landing-page.ts';
+import { landingPage as siteLandingPage } from '../examples/next-site/sites/default/content-types/landing-page.ts';
 
 const stored = (boxes: Record<string, unknown>) => ({ id: 'p1', contentType: 'landing_page', slug: 'about', title: 'About', boxes, panels: [] });
 

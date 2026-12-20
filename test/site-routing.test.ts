@@ -9,8 +9,8 @@ import { matchSite, siteBase, withBase, type SiteInfo } from '../src/sites.ts';
 import { createPageResolver, getMenu, listSites, savePage } from '../src/supabase/index.ts';
 import type { StoredPage } from '../src/index.ts';
 import { menuType } from '../src/menus/menu-type.ts';
-import { contentTypes } from '../examples/next-site/cera/index.ts';
-import { landingPage } from '../examples/next-site/cera/content-types/landing-page.ts';
+import { contentTypes } from '../examples/next-site/sites/default/content-types/index.ts';
+import { landingPage } from '../examples/next-site/sites/default/content-types/landing-page.ts';
 import sample from '../examples/sample-page.json' with { type: 'json' };
 import { addSite, addUser, createTestDb, fakeSupabase } from './support/db.ts';
 

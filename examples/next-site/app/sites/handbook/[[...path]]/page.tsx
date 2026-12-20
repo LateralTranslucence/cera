@@ -1,9 +1,4 @@
-// Every page of the Handbook site, at the addresses its content types' routes
-// give them, each by its type's view.
-import { cera } from '@/cera/server.tsx';
-
-const handbook = cera.site('handbook');
-
-export default handbook.SitePage;
-export const generateMetadata = handbook.siteMetadata;
+// Every page of the Handbook site: the code is in sites/handbook/page.tsx.
+export { default, generateMetadata } from '@/sites/handbook/page.tsx';
+// Next reads a route's settings from the route file itself.
 export const dynamic = 'force-dynamic';

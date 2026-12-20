@@ -6,7 +6,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { cancelSchedule, getPageForEditing, getPublishedPage, listPages, publishDuePages, savePage, unpublishPage } from '../src/supabase/index.ts';
 import type { StoredPage } from '../src/index.ts';
-import { landingPage } from '../examples/next-site/cera/content-types/landing-page.ts';
+import { landingPage } from '../examples/next-site/sites/default/content-types/landing-page.ts';
 import sample from '../examples/sample-page.json' with { type: 'json' };
 import { addUser, createTestDb, fakeSupabase, queryAs } from './support/db.ts';
 

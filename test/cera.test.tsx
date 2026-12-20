@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createCera, type CeraOptions } from '../src/next/index.ts';
-import { contentTypes } from '../examples/next-site/cera/index.ts';
+import { contentTypes } from '../examples/next-site/sites/default/content-types/index.ts';
 import { defineContentType } from '../src/content-type.ts';
 import { LandingPageView, SimplePageView } from '../src/pages/views.tsx';
 

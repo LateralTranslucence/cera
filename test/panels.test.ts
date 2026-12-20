@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { readPage, type StoredPage } from '../src/index.ts';
 import { Panels } from '../src/next/index.ts';
 import { corePanels } from '../src/panels/index.ts';
-import { landingPage } from '../examples/next-site/cera/content-types/landing-page.ts';
+import { landingPage } from '../examples/next-site/sites/default/content-types/landing-page.ts';
 
 function pageWith(panels: StoredPage['panels']): StoredPage {
   return { id: '00000000-0000-4000-8000-000000000001', contentType: 'landing_page', slug: 'gallery', title: 'Gallery', boxes: {}, panels };

@@ -1,7 +1,7 @@
 import { breadcrumbsFor } from '@lateraltranslucence/cera';
 import { jsonLdString, Panels, type ViewProps } from '@lateraltranslucence/cera/next';
 import { Breadcrumbs, Hero } from '@lateraltranslucence/cera/pages/views';
-import type { landingPage } from '../cera/index.ts';
+import type { landingPage } from '../content-types/index.ts';
 
 /**
  * Cera's landing page view, rebuilt from its parts (Hero and Breadcrumbs

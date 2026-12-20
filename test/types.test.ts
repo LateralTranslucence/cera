@@ -7,7 +7,7 @@ import type { blocksFields } from '../src/panels/blocks.fields.ts';
 import type { blocks } from '../src/panels/blocks.panel.ts';
 import type { featuredPost } from '../src/panels/featured-post.panel.ts';
 import type { decisionTree } from '../src/panels/decision-tree.panel.ts';
-import type { landingPage } from '../examples/next-site/cera/content-types/landing-page.ts';
+import type { landingPage } from '../examples/next-site/sites/default/content-types/landing-page.ts';
 
 type Equal<Actual, Expected> = (<Probe>() => Probe extends Actual ? 1 : 2) extends <Probe>() => Probe extends Expected ? 1 : 2 ? true : false;
 type Expect<Condition extends true> = Condition;

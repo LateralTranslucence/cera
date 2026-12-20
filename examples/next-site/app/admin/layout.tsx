@@ -10,6 +10,7 @@ const mono = JetBrains_Mono({ subsets: ['latin'], weight: ['400'], variable: '--
 export const metadata = {
   title: { default: 'Cera admin', template: '%s · Cera admin' },
   robots: { index: false, follow: false },
+  // The seal is one of the main site's static files (sites/default/public/).
   icons: { icon: '/cera-seal-small.svg' },
 };
 

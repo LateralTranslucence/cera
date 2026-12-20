@@ -1,11 +1,13 @@
 /**
  * Adding another site to this install (`npm run add-site -- shop`): the
- * files a site needs, and the change to cera/server.tsx that defines it.
+ * files a site needs, and the change to cera/server.tsx that lists it.
  *
- * A site is its content types and browser wrapper (cera/sites/<key>/) and
- * its own folder in app/ (app/sites/<key>/: layout, styles and the route
- * that serves its pages). Everything here is text in, text out, so the
- * script (scripts/add-site.ts) only reads, writes and adds the database row.
+ * A site is one folder, sites/<key>/, like a theme: its content types, the
+ * admin's browser side, its layout, page, styles and static files, and a
+ * site.tsx that defines it for Cera. Next only serves routes from app/, so
+ * app/sites/<key>/ gets one-line files that hand the routes to that folder.
+ * Everything here is text in, text out, so the script (scripts/add-site.ts)
+ * only reads, writes and adds the database row.
  */
 
 const KEY = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -33,43 +35,58 @@ export function nameFromKey(key: string): string {
   return key.replace(/-/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
 }
 
-/** The new site's files, by path from the site's root. */
+/** The new site's files, by path from the project's root. */
 export function siteFiles(key: string, name = nameFromKey(key)): Record<string, string> {
   const types = `${camel(key)}Types`;
   const Client = `${pascal(key)}AdminClient`;
   const site = camel(key) === 'cera' ? 'thisSite' : camel(key);
   return {
-    [`cera/sites/${key}/index.ts`]: `/**
+    [`sites/${key}/site.tsx`]: `import 'server-only';
+/**
+ * The ${name} site. This is what Cera is told about it (cera/server.tsx
+ * lists the sites): its content types, the view each routed type is drawn
+ * with (\`views\`; Cera's own page types have theirs), and its admin's
+ * browser side. Everything the site is made of is in this folder.
+ */
+import { defineSite } from '@lateraltranslucence/cera/next';
+import { ${Client} } from './admin-client.tsx';
+import { ${types} } from './content-types.ts';
+
+export const ${siteName(key)} = defineSite({ key: '${key}', contentTypes: ${types}, Client: ${Client} });
+`,
+    [`sites/${key}/content-types.ts`]: `/**
  * The ${name} site's content types, in its admin sidebar's order. They are
  * this site's own: change them without touching the other sites'. One with
- * a \`route\` also needs a view (\`views\` in its defineSite, cera/server.tsx).
+ * a \`route\` also needs a view (\`views\` in site.tsx).
  */
 import { menuType } from '@lateraltranslucence/cera/menus';
 import { landingPage, simplePage } from '@lateraltranslucence/cera/pages';
 
 export const ${types} = [landingPage, simplePage, menuType] as const;
 `,
-    [`cera/sites/${key}/admin-client.tsx`]: `'use client';
+    [`sites/${key}/admin-client.tsx`]: `'use client';
 /**
  * The ${name} site's admin in the browser: the package's AdminClient with
  * this site's content types (they hold functions, so the browser imports
  * them itself). The server action is the install's one.
  */
 import { AdminClient, type AdminScreenProps } from '@lateraltranslucence/cera/admin';
-import { ceraAction } from '../../actions.ts';
-import { backgroundColors } from '../../index.ts';
-import { ${types} } from './index.ts';
+import { ceraAction } from '@/cera/actions.ts';
+import { backgroundColors } from '@/cera/colors.ts';
+import { ${types} } from './content-types.ts';
 
 export function ${Client}(props: AdminScreenProps) {
   return <AdminClient {...props} contentTypes={${types}} colors={backgroundColors} action={ceraAction} />;
 }
 `,
-    [`app/sites/${key}/layout.tsx`]: `import type { ReactNode } from 'react';
+    [`sites/${key}/layout.tsx`]: `import type { ReactNode } from 'react';
 import { NavMenu } from '@lateraltranslucence/cera/next';
 import { cera } from '@/cera/server.tsx';
-// Cera's structural styles, then this site's own look.
+// Cera's structural styles, then this site's own look. Import the site's
+// stylesheets here and nowhere else: one imported by a component would load
+// on every site.
 import '@lateraltranslucence/cera/site.css';
-import './site.css';
+import './styles/site.css';
 
 const ${site} = cera.site('${key}');
 
@@ -77,9 +94,9 @@ export const metadata = { title: { default: ${JSON.stringify(name)}, template: $
 
 /**
  * The ${name} site's frame: its own header, menu (the menu with the ID
- * \`main\` in this site's admin) and styles. Requests reach this folder
- * through the proxy, by the site's domain or path prefix; \`href\` gives
- * links the right start for either.
+ * \`main\` in this site's admin) and styles. Requests reach it (by way of
+ * app/sites/${key}/) through the proxy, by the site's domain or path prefix;
+ * \`href\` gives links the right start for either.
  */
 export default async function ${pascal(key)}Layout({ children }: { children: ReactNode }) {
   const [menu, home] = await Promise.all([${site}.loadMenu('main'), ${site}.href('/')]);
@@ -97,17 +114,16 @@ export default async function ${pascal(key)}Layout({ children }: { children: Rea
   );
 }
 `,
-    [`app/sites/${key}/[[...path]]/page.tsx`]: `// Every page of the ${name} site, at the addresses its content types' routes
-// give them, each by its type's view.
+    [`sites/${key}/page.tsx`]: `// Every page of the ${name} site, at the addresses its content types' routes
+// give them, each by its type's view (site.tsx).
 import { cera } from '@/cera/server.tsx';
 
 const ${site} = cera.site('${key}');
 
 export default ${site}.SitePage;
 export const generateMetadata = ${site}.siteMetadata;
-export const dynamic = 'force-dynamic';
 `,
-    [`app/sites/${key}/site.css`]: `/*
+    [`sites/${key}/styles/site.css`]: `/*
  * The ${name} site's own look, over Cera's structural styles. Everything is
  * under .site-${key}, so it can't leak into another site.
  */
@@ -124,73 +140,94 @@ body { margin: 0; }
 .site-${key}__menu .cera-menu__link { padding: 6px 4px; color: inherit; text-decoration: none; }
 .site-${key} .hero, .site-${key} .panel { max-width: 1080px; margin: 0 auto; padding: 48px 16px; }
 `,
+    [`sites/${key}/public/${key}/.gitkeep`]: '',
+    [`app/sites/${key}/layout.tsx`]: `// The ${name} site's frame is in its own folder (sites/${key}/). Next only serves routes from app/, so this hands it over.
+export { default, metadata } from '@/sites/${key}/layout.tsx';
+`,
+    [`app/sites/${key}/[[...path]]/page.tsx`]: `// Every page of the ${name} site: the code is in sites/${key}/page.tsx.
+export { default, generateMetadata } from '@/sites/${key}/page.tsx';
+// Next reads a route's settings from the route file itself.
+export const dynamic = 'force-dynamic';
+`,
   };
 }
 
-/** The lines that define the site in cera/server.tsx: its imports, and its defineSite. */
+/** shop → shopSite, the name its site.tsx exports. */
+const siteName = (key: string) => `${camel(key)}Site`;
+
+/** The lines that list the site in cera/server.tsx: its import, and its entry in \`sites\`. */
 export function siteDefinition(key: string): { imports: string[]; define: string } {
   return {
-    imports: [
-      `import { ${pascal(key)}AdminClient } from './sites/${key}/admin-client.tsx';`,
-      `import { ${camel(key)}Types } from './sites/${key}/index.ts';`,
-    ],
-    define: `defineSite({ key: '${key}', contentTypes: ${camel(key)}Types, Client: ${pascal(key)}AdminClient }),`,
+    imports: [`import { ${siteName(key)} } from '@/sites/${key}/site.tsx';`],
+    define: `${siteName(key)},`,
   };
 }
 
 export type Wired = { ok: true; source: string; already?: boolean } | { ok: false; instructions: string };
 
 /**
- * cera/server.tsx with the site defined. An install with one site
- * (`createCera({ contentTypes, views, … })`) becomes one with several, its
- * own site as `default`. A file too different from the one Cera wrote is
- * left alone, with the change to make by hand.
+ * cera/server.tsx with the site listed: its import, and its entry last in
+ * `sites`. An install with one site (`createCera({ contentTypes:
+ * defaultSite.contentTypes, views: defaultSite.views, … })`) becomes one
+ * with several, its own site first. A file too different from the one Cera
+ * wrote is left alone, with the change to make by hand.
  */
 export function wireSite(source: string, key: string): Wired {
   const { imports, define } = siteDefinition(key);
-  if (new RegExp(`key:\\s*['"]${key}['"]`).test(source)) return { ok: true, source, already: true };
+  if (new RegExp(`\\b${siteName(key)}\\b`).test(source) || new RegExp(`key:\\s*['"]${key}['"]`).test(source)) return { ok: true, source, already: true };
   const byHand: Wired = {
     ok: false,
     instructions: [
-      'cera/server.tsx doesn’t look the way Cera wrote it, so it wasn’t changed. Add these imports:',
+      'cera/server.tsx doesn’t look the way Cera wrote it, so it wasn’t changed. Add this import:',
       ...imports.map((line) => `  ${line}`),
-      'and define the site in createCera’s `sites` (import defineSite from @lateraltranslucence/cera/next). With one site so far, `contentTypes` and `views` move into the default site:',
+      'and list the site in createCera’s `sites`. With one site so far, `contentTypes` and `views` give way to the list, the first site first (its site.tsx defines it, with defineSite and the key `default`):',
       '  sites: [',
-      "    defineSite({ key: 'default', contentTypes, views: { … } }),",
+      '    defaultSite,',
       `    ${define}`,
       '  ],',
     ].join('\n'),
   };
 
   let next = source;
-  if (/\bsites:\s*\[/.test(next)) {
+  const list = /(\bsites:\s*\[[\s\S]*?\n)([ \t]*)\],/.exec(next);
+  if (list) {
     // Several sites already: one more, last in the list.
-    const list = /(\bsites:\s*\[[\s\S]*?\n)([ \t]*)\],/.exec(next);
-    if (!list) return byHand;
     next = next.replace(list[0], `${list[1]}${list[2]}  ${define}\n${list[2]}],`);
   } else {
-    // One site: its content types and views become the default site's.
-    const single = /createCera\(\{\n([ \t]*)contentTypes,\n((?:[ \t]*\/\/[^\n]*\n)*)[ \t]*views:\s*(\{[^{}]*\}),\n/.exec(next);
+    // One site: what was handed over piece by piece becomes the first entry in the list.
+    const single = /createCera\(\{\n((?:[ \t]*\/\/[^\n]*\n)*)([ \t]*)contentTypes:\s*(\w+)\.contentTypes,\n[ \t]*views:\s*\3\.views,\n/.exec(next);
     if (!single) return byHand;
-    const [whole, indent = '', comments = '', views = '{}'] = single;
-    next = next.replace(
-      whole,
-      `createCera({\n${indent}// Each site has its own content types, views and folder in app/ (app/sites/<key>/); the default site's is app/(site)/.\n${indent}sites: [\n${comments.replace(/^[ \t]*(?=\/\/)/gm, `${indent}  `)}${indent}  defineSite({ key: 'default', contentTypes, views: ${views} }),\n${indent}  ${define}\n${indent}],\n`,
-    );
+    const [whole, , indent = '', first = 'defaultSite'] = single;
+    next = next.replace(whole, `createCera({\n${indent}${SITES_COMMENT}\n${indent}sites: [\n${indent}  ${first},\n${indent}  ${define}\n${indent}],\n`);
   }
-
-  // defineSite, from the package the file already imports createCera from.
-  if (!/\bdefineSite\b[^;]*from '@lateraltranslucence\/cera\/next'/.test(next)) {
-    const before = next;
-    next = next.replace(/import \{([^}]*)\bcreateCera\b([^}]*)\} from '@lateraltranslucence\/cera\/next';/, (_, first: string, rest: string) => `import {${first}createCera, defineSite${rest}} from '@lateraltranslucence/cera/next';`);
-    if (next === before) return byHand;
-  }
-  // The site's imports, after the file's last import.
+  // The site's import, after the file's last import.
   const lastImport = [...next.matchAll(/^import [^\n]*;\n/gm)].pop();
   if (!lastImport) return byHand;
   const at = lastImport.index + lastImport[0].length;
   next = `${next.slice(0, at)}${imports.join('\n')}\n${next.slice(at)}`;
   return { ok: true, source: next };
+}
+
+/** The line above `sites` in cera/server.tsx. */
+export const SITES_COMMENT = '// Each site is a folder in sites/, like a theme: its content types, views, components, styles and static files. Its site.tsx says what it is.';
+
+/**
+ * Why this script can't add a site here, or null when it can. An install
+ * made before sites had folders keeps them in cera/sites/<key>/ and
+ * app/sites/<key>/, with the palette in cera/index.ts; the files written
+ * here wouldn't fit it. `has` says whether a path (from the project's
+ * root) exists.
+ */
+export function layoutProblem(has: (path: string) => boolean): string | null {
+  if (has('cera/colors.ts') && has('lib/site-files.ts')) return null;
+  return [
+    'This install keeps its sites the earlier way (cera/index.ts, cera/sites/<key>/ and app/sites/<key>/), and this',
+    'add-site writes one folder per site (sites/<key>/). Nothing was changed.',
+    '',
+    'Either add the site with the add-site this install came with (its sites keep working as they are), or move the',
+    'install first: "Moving an install to one folder per site" in Cera’s README,',
+    'https://github.com/LateralTranslucence/cera#moving-an-install-to-one-folder-per-site',
+  ].join('\n');
 }
 
 /** What the script was asked: the key, and the site's name and addresses. */
@@ -231,7 +268,7 @@ export function parseAddSite(args: readonly string[]): AddSiteRequest | { error:
 
 export const ADD_SITE_USAGE = `Usage: npm run add-site -- <key> [--name "The Shop"] [--prefix store | --no-prefix] [--domain shop.example.com]…
 
-Adds a site to this install: its files (cera/sites/<key>/ and app/sites/<key>/), its definition in
+Adds a site to this install: its folder (sites/<key>/, with one-line route files in app/sites/<key>/), its entry in
 cera/server.tsx, and its row in the database the env file points at. By default it is served at /<key>.
 A domain also has to be added to the hosting project; \`npm run go-live\` does that for Vercel.`;
 

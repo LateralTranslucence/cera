@@ -37,7 +37,7 @@ import {
 } from '../src/supabase/index.ts';
 import { createAdminActions } from '../src/next/index.ts';
 import { approvalWarnings } from '../src/admin/ApprovalSettingsForm.tsx';
-import { landingPage } from '../examples/next-site/cera/content-types/landing-page.ts';
+import { landingPage } from '../examples/next-site/sites/default/content-types/landing-page.ts';
 import sample from '../examples/sample-page.json' with { type: 'json' };
 import { addUser, createTestDb, fakeSupabase, queryAs } from './support/db.ts';
 
