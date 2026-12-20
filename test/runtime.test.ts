@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { definePanel, field, upgradePagePanels, type StoredPanel } from '../src/index.ts';
 import { defineCorePanel } from '../src/define-panel.ts';
-import { landingPage } from '../examples/next-site/cera/content-types/landing-page.ts';
+import { landingPage } from '../examples/next-site/sites/default/content-types/landing-page.ts';
 import sample from '../examples/sample-page.json' with { type: 'json' };
 
 function load(raw: typeof sample) {

@@ -136,10 +136,15 @@ packages/
                     before packing; not committed) and names the site, its Supabase project and its Cera version
 examples/
   next-site/        npm workspace: Next.js 16 example site (see its README)
-    cera/           the landing_page and simple_page content types (both at /[slug], one slug scope), admin_page (team
-                    pages, read under Team in the admin, never published), plus the package's form (admins only) and icon types; it imports the package like a real site, and the library tests use it too.
-                    views.ts names each routed type's view; app/(site)/[[...path]] serves them. admin.tsx (createCera) is the
-                    admin and Cera's handlers, mounted by app/admin/[[...path]] and app/api/cera/[...path] (decision 50)
+    sites/default/  the main site, one folder (decision 54): content-types/ has the landing_page and simple_page types (both
+                    at /[slug], one slug scope), admin_page (team pages, read under Team in the admin, never published), plus
+                    the package's form (admins only) and icon types; it imports the package like a real site, and the library
+                    tests use it too. site.tsx names each routed type's view; layout.tsx, page.tsx, styles/, public/
+    sites/handbook/ the second site, exactly what `npm run add-site -- handbook` writes
+    cera/           server.tsx (createCera, with the list of sites) is the admin and Cera's handlers, mounted by
+                    app/admin/[[...path]] and app/api/cera/[...path] (decision 50); actions.ts; colors.ts (the palette)
+    app/            route files only: app/(site)/ and app/sites/handbook/ re-export the sites' layout and page
+    lib/            add-site.ts, go-live.ts, site-files.ts (public/ built from sites/*/public/)
   sample-page.json  a stored page row
 test/
   types.test.ts     compile-time assertions on inferred types (Equal/Expect)
@@ -164,7 +169,8 @@ test/
   create-cera.test.ts  new sites: free port blocks, files moved to them, names and quoting
   sites.test.ts, site-data.test.ts, site-routing.test.ts, network.test.ts, add-site.test.ts
                        several sites (decision 53): the database and its roles, the data layer per site, matching and the
-                       proxy, the admin per site and the Network screen, and the add-site script
+                       proxy, the admin per site and the Network screen, the add-site script, and public/ built
+                       from the sites' folders (decision 54)
   links.test.ts     link schemes: which are safe, refused on publish, dropped when rendered
   menus.test.tsx    menus: safe addresses, saving, links to pages, preview versions, the builder's moves, the live component
   icons.test.ts     SVG cleaning, cleaning on save, Lucide search, Font Awesome packs, the library, custom icons, Blocks' icons
@@ -387,6 +393,14 @@ test/
     - **Deleting a site** (added 2026-12-19, `cera_delete_site` migration): on the Network screen, any site but the default has "Delete site…", which asks for the site's key to be typed. It removes the row and everything the site holds in one transaction (pages and their history, approvals, form submissions, the media library, settings, domains, memberships), then the files from Storage; files Storage won't remove are counted and reported, and nothing points at them. Accounts stay. Network admins only, checked in the database. The site's code stays until it's taken out and deployed: until then it shows as "Not in the database yet" and can be added again, empty. There is no undo and no archive.
     - **Updating an install to this version:** apply the two migrations. One-site installs need nothing else, except code that imported `ceraRoleOf` (gone: use `getOwnRole`) or read `app_metadata.cera_role`.
     - **Checked** (2026-12-14, in a browser against a local stack, both migrations applied from empty): both sites' pages by prefix and by a domain (`handbook.localhost`) with their own menus, links and design; the switcher; the Network screen saving a domain; adding a person to one site only, who lands on that site and is sent back from the other site's admin and from the Network screen; a draft, its preview and a publish on the second site, live at once on both addresses. Not checked: media uploads on a second site, upgrading a database that has content, a hosted project, and `go-live`'s domain step against Vercel.
+
+54. **A site is one folder** (decided 2026-12-20 by the owner: a site should be one folder, like a WordPress theme, not spread over `cera/sites/<key>/`, `app/sites/<key>/`, `components/` and `public/`. First done in the owner's own install, then here.)
+    - **The layout:** `sites/<key>/` holds `site.tsx` (the site's `defineSite`, exported as `<key>Site`), `content-types.ts` (or `content-types/index.ts`), `admin-client.tsx`, `layout.tsx`, `page.tsx`, `styles/`, `public/`, `components/` and `lib/`. The first site is `sites/default/`. `cera/server.tsx` imports each site and lists it; `cera/actions.ts` and `cera/colors.ts` (the palette, out of the old `cera/index.ts`) are shared. Files import the install's root as `@/`.
+    - **Routes stay in `app/`**, as one-line re-exports (`export { default, metadata } from '@/sites/<key>/layout.tsx'`), because Next serves routes from nowhere else. Route settings (`export const dynamic = 'force-dynamic'`) are written in the `app/` file itself: Next reads them from the route file's own text and doesn't follow a re-export.
+    - **Static files:** the root `public/` is gitignored and rebuilt from every `sites/*/public/` by `lib/site-files.ts`, which `next.config.ts` calls in the dev and build phases (with a watcher in dev). Two sites with a file at the same address stops the build; when no site has a `public/` folder, an existing `public/` is left alone. The admin's seal is `sites/default/public/cera-seal-small.svg`.
+    - **One site:** create-cera's `cera/server.tsx` still calls the one-site `createCera` (so the admin stays at `/admin`), handing over `defaultSite.contentTypes` and `defaultSite.views`. `add-site` turns those two lines into `sites: [defaultSite, shopSite]` (`wireSite`); from then on it appends to the list.
+    - **Earlier installs** keep running as they are: the package didn't change, only the template. Each has its own copy of the earlier `add-site`. The new one stops on such an install before writing anything (`layoutProblem`: no `cera/colors.ts` or `lib/site-files.ts`) and points to "Moving an install to one folder per site" in the README, which is a by-hand move; there is no migration script.
+    - **In this repository:** the root `tsconfig.json` maps `@/*` to the example, so the tests and the typecheck follow the example's imports; it reaches the sites' files by import and doesn't include `examples/next-site/sites` whole (their layouts import CSS, which only Next's types know). Decisions 52 and 53 above describe the paths as they were then.
 
 ## Pattern: keep fields in their own file
 

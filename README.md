@@ -29,13 +29,13 @@ Inside this repository, the package's own imports resolve to `src/` through the 
 
 ## Adding a content type
 
-Cera brings landing pages, simple pages and admin pages (`@lateraltranslucence/cera/pages`), with their views and the Team screen; `extendContentType` adds fields to one. A site's own content types live in `cera/content-types/`, one file each. A new one needs:
+Cera brings landing pages, simple pages and admin pages (`@lateraltranslucence/cera/pages`), with their views and the Team screen; `extendContentType` adds fields to one. A site is one folder, `sites/<key>/` (the first site's is `sites/default/`), and its own content types live in its `content-types/`, one file each. A new one needs:
 
-1. **The definition:** `cera/content-types/case-study.ts`, a `defineContentType` call. It covers its fields (`boxes`) and panels, its `route` (e.g. `/case-studies/[slug]`), SEO and JSON-LD, and how the admin shows it (`editor`: its sidebar icon, group, address and names). Field labels are optional: `imageCredit: field.text()` is labeled "Image credit".
-2. **A view,** if it has pages of its own: `components/CaseStudyView.tsx`, given `{ page, contentType, loadContext }`. Cera's `site.css` styles what Cera renders; the site's own stylesheet gives the look.
-3. **One line each** in `cera/index.ts` (`contentTypes`) and in `views` in `cera/server.tsx` (`case_study: CaseStudyView`).
+1. **The definition:** `sites/default/content-types/case-study.ts`, a `defineContentType` call. It covers its fields (`boxes`) and panels, its `route` (e.g. `/case-studies/[slug]`), SEO and JSON-LD, and how the admin shows it (`editor`: its sidebar icon, group, address and names). Field labels are optional: `imageCredit: field.text()` is labeled "Image credit".
+2. **A view,** if it has pages of its own: `sites/default/components/CaseStudyView.tsx`, given `{ page, contentType, loadContext }`. Cera's `site.css` styles what Cera renders; the site's own stylesheet gives the look.
+3. **One line each** in the site's `content-types/index.ts` (`contentTypes`) and in `views` in its `site.tsx` (`case_study: CaseStudyView`).
 
-`createCera` (in `cera/server.tsx`) builds the type's sidebar entry, list, new and edit screens from the definition, and `cera.SitePage`, the site's catch-all route, serves its pages at their `route` (`matchRoute`) with that view.
+`createCera` (in `cera/server.tsx`, which is handed the site) builds the type's sidebar entry, list, new and edit screens from the definition, and `cera.SitePage`, the site's catch-all route, serves its pages at their `route` (`matchRoute`) with that view.
 
 ## A new site
 
@@ -73,14 +73,49 @@ One deployment and one database can serve several sites, each with its own conte
 npm run add-site -- shop
 ```
 
-That writes the site's files (`cera/sites/shop/` and `app/sites/shop/`), defines it in `cera/server.tsx` (`defineSite`, in `createCera`'s `sites`), and adds its row to the local database. The site is at `/shop` and its admin at `/admin/shop`; the first site's admin moves to `/admin/default`. `--domain shop.example.com` gives it a domain, `--prefix` another path, `--no-prefix` none.
+That writes the site's folder, `sites/shop/` (with the one-line route files Next needs in `app/sites/shop/`), lists it in `cera/server.tsx` (`createCera`'s `sites`), and adds its row to the local database. The site is at `/shop` and its admin at `/admin/shop`; the first site's admin moves to `/admin/default`. `--domain shop.example.com` gives it a domain, `--prefix` another path, `--no-prefix` none.
 
 - **Addresses:** a site is reached by its domain when it has one, otherwise under its path prefix on the first site's address. On localhost and preview deployments every site answers to its prefix or key.
 - **People:** a role is per site. A network admin is an admin of every site, and sets sites' names, prefixes and domains at `/admin/network`.
 - **Going live:** deploy, then `npm run go-live` adds the sites' domains to the Vercel project. Point each domain's DNS at Vercel.
-- **Deleting a site:** on `/admin/network`, "Delete site…" removes a site with all its pages, media, submissions and roles, after you type its key. There is no undo. Its files in `cera/sites/` and `app/sites/` stay until you remove them and deploy.
+- **Deleting a site:** on `/admin/network`, "Delete site…" removes a site with all its pages, media, submissions and roles, after you type its key. There is no undo. Its folder in `sites/`, its route files in `app/sites/` and its line in `cera/server.tsx` stay until you remove them and deploy.
 
 A site is added in code, not from the admin. An install with one site needs none of this and works as before.
+
+### One folder per site
+
+A site is one folder, like a theme, and everything it is made of is in it:
+
+```
+sites/shop/
+  site.tsx            what Cera is told: defineSite, with its content types, views and admin
+  content-types.ts    its content types (a folder with an index.ts once it has types of its own)
+  admin-client.tsx    its admin's browser side
+  layout.tsx          its frame: header, menus, stylesheets
+  page.tsx            every page, and each page's metadata
+  components/, lib/   its views, components and helpers
+  styles/             its stylesheets and fonts
+  public/             its static files
+```
+
+`cera/server.tsx` only lists the sites; the install's first site is `sites/default/`. Two things live outside a site's folder because Next insists:
+
+- **Routes.** Next serves routes from `app/` only, so `app/(site)/` (the first site) and `app/sites/<key>/` hold a line or two per route that re-export the site's `layout.tsx` and `page.tsx`. A route's own settings (`export const dynamic = 'force-dynamic'`) stay in the `app/` file, because Next reads them there and not through a re-export.
+- **Static files.** Next serves one `public/` folder, so it is built from every `sites/*/public/`, laid over one another, when the dev server or a build starts (`lib/site-files.ts`, called from `next.config.ts`; in development it follows changes). `public/` is not in git. A file at `sites/shop/public/shop/logo.svg` is served at `/shop/logo.svg`; two sites with a file at the same address stops the build.
+
+### Moving an install to one folder per site
+
+Installs made before this (Cera 0.6 and earlier) keep a site in several places: `cera/index.ts` or `cera/sites/<key>/`, `app/(site)/` or `app/sites/<key>/`, `components/` and `public/`. That layout still runs, on any Cera version: the package doesn't care where a site's files are, only what `createCera` is given. Such an install has its own copy of `add-site`, which goes on writing the earlier shape, and nothing has to change. The new `add-site` refuses to run there (it checks for `cera/colors.ts` and `lib/site-files.ts`) rather than mix the two.
+
+To move one, by hand, once:
+
+1. Copy `lib/site-files.ts`, `lib/add-site.ts`, `scripts/add-site.ts` and `next.config.ts` from a new install (`npm create cera`), keeping anything of your own in `next.config.ts`. Add `/public/` to `.gitignore`.
+2. Move the palette (`backgroundColors` in `cera/index.ts`) to `cera/colors.ts`.
+3. For each site, make `sites/<key>/` (the first site: `sites/default/`) and move in its content types (`cera/index.ts` and `cera/content-types/` → `content-types/`; `cera/sites/<key>/index.ts` → `content-types.ts`), its `admin-client.tsx`, its `layout.tsx`, page and stylesheets from `app/`, its components, and its static files (`public/…` → `sites/<key>/public/…`, then `git rm -r --cached public`). Fix the imports; `@/` is the install's root.
+4. Give each site a `site.tsx` that exports its `defineSite({ key, contentTypes, views, Client })`, and have `cera/server.tsx` import and list them (`sites: [defaultSite, shopSite]`), or with one site hand over `contentTypes: defaultSite.contentTypes, views: defaultSite.views`.
+5. Leave in `app/` only the re-exports: `export { default, metadata } from '@/sites/<key>/layout.tsx';` and `export { default, generateMetadata } from '@/sites/<key>/page.tsx';` with `export const dynamic = 'force-dynamic';` kept beside the second.
+
+Nothing in the database changes, and addresses stay the same.
 
 ## Releasing
 

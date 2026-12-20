@@ -12,6 +12,10 @@
     // Inside this repo, the package's own imports resolve to src/ (the
     // "source" export condition); everyone else gets dist/.
     "customConditions": ["source"],
+    // The example site's own alias for its root (its files import each other by it).
+    "paths": {
+      "@/*": ["./examples/next-site/*"]
+    },
     "noEmit": true,
     "skipLibCheck": true,
     "types": [
@@ -23,7 +27,6 @@
     "src",
     "test",
     "examples/next-site/cera",
-    "examples/next-site/components",
     "examples/next-site/lib"
   ]
 }

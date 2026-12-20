@@ -10,7 +10,7 @@ import { cleanSvg } from '../src/svg.ts';
 import { createIconLibrary, fontAwesomeIcons, iconType, lucideIcons, parseIconValue, type FontAwesomeIcon, type IconSet } from '../src/icons/index.ts';
 import { savePage, supabaseIcons } from '../src/supabase/index.ts';
 import { Panels } from '../src/next/index.ts';
-import { landingPage } from '../examples/next-site/cera/content-types/landing-page.ts';
+import { landingPage } from '../examples/next-site/sites/default/content-types/landing-page.ts';
 import sample from '../examples/sample-page.json' with { type: 'json' };
 import { addUser, createTestDb, fakeSupabase } from './support/db.ts';
 

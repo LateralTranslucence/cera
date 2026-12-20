@@ -4,11 +4,12 @@
  *   npm run add-site -- shop
  *   npm run add-site -- shop --name "The Shop" --domain shop.example.com
  *
- * 1. Its files: cera/sites/shop/ (content types, the admin's browser side)
- *    and app/sites/shop/ (layout, styles, the route for its pages). Files
- *    that exist are left alone.
- * 2. Its definition in cera/server.tsx (defineSite). An install with one
- *    site becomes one with several, its own site as `default`.
+ * 1. Its folder, sites/shop/: what defines it (site.tsx), its content
+ *    types, the admin's browser side, its layout, page, styles and static
+ *    files; and the one-line route files in app/sites/shop/ that Next
+ *    needs. Files that exist are left alone.
+ * 2. Its entry in cera/server.tsx's list of sites. An install with one
+ *    site becomes one with several, its own site first (key `default`).
  * 3. Its row in the database the env file points at: .env.local for the
  *    local stack. For the hosted one, run this script with .env.hosted (as
  *    `npm run seed` is), or add the row on the admin's Network screen after
@@ -19,7 +20,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
-import { ADD_SITE_USAGE, devPort, parseAddSite, siteFiles, wireSite } from '../lib/add-site.ts';
+import { ADD_SITE_USAGE, devPort, layoutProblem, parseAddSite, siteFiles, wireSite } from '../lib/add-site.ts';
 
 const args = process.argv.slice(2);
 if (args.includes('--help') || args.includes('-h')) {
@@ -33,6 +34,13 @@ if ('error' in request) {
 }
 const root = join(import.meta.dirname, '..');
 const { key, name, pathPrefix, domains } = request;
+
+// An install from before sites had folders: these files wouldn't fit it.
+const problem = layoutProblem((path) => existsSync(join(root, path)));
+if (problem) {
+  console.error(problem);
+  process.exit(1);
+}
 
 // 1. Files.
 for (const [path, text] of Object.entries(siteFiles(key, name))) {
@@ -88,5 +96,5 @@ console.log(`
 ${name} is defined.${inDatabase ? '' : ' Its database row is still to add: run this again with database settings, or use the admin’s Network screen.'}
 - Locally: ${local}/${pathPrefix ?? key}, admin at ${local}/admin/${key}.
 - Network admins can open its admin already. Give other people a role on it under People.
-- Its content types are in cera/sites/${key}/index.ts, its layout and styles in app/sites/${key}/.${domains.length ? `\n- ${domains.join(', ')}: also add ${domains.length > 1 ? 'them' : 'it'} to the hosting project (\`npm run go-live\` does that for Vercel) and point DNS there.` : ''}
+- Everything it is made of is in sites/${key}/: content types (content-types.ts), layout, styles, and static files (public/${key}/, served at /${key}/…).${domains.length ? `\n- ${domains.join(', ')}: also add ${domains.length > 1 ? 'them' : 'it'} to the hosting project (\`npm run go-live\` does that for Vercel) and point DNS there.` : ''}
 - Deploy for the site to exist online.`);

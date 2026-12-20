@@ -5,9 +5,9 @@
  * them itself). The server action is the install's one.
  */
 import { AdminClient, type AdminScreenProps } from '@lateraltranslucence/cera/admin';
-import { ceraAction } from '../../actions.ts';
-import { backgroundColors } from '../../index.ts';
-import { handbookTypes } from './index.ts';
+import { ceraAction } from '@/cera/actions.ts';
+import { backgroundColors } from '@/cera/colors.ts';
+import { handbookTypes } from './content-types.ts';
 
 export function HandbookAdminClient(props: AdminScreenProps) {
   return <AdminClient {...props} contentTypes={handbookTypes} colors={backgroundColors} action={ceraAction} />;

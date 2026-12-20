@@ -11,8 +11,8 @@ import { matchSite, siteAddress, siteBase, type SiteInfo } from '../src/sites.ts
 import { addSite as addSiteRow, cleanDomain, deleteSite, getOwnRole, listCeraUsers, listNetworkAdmins, listSites, savePage, saveSite, setNetworkAdmin, setSiteDomains } from '../src/supabase/index.ts';
 import { roleAtLeast, type CeraRole } from '../src/roles.ts';
 import type { SidebarSite } from '../src/admin/AdminSidebar.tsx';
-import { contentTypes } from '../examples/next-site/cera/index.ts';
-import { landingPage } from '../examples/next-site/cera/content-types/landing-page.ts';
+import { contentTypes } from '../examples/next-site/sites/default/content-types/index.ts';
+import { landingPage } from '../examples/next-site/sites/default/content-types/landing-page.ts';
 import { addNetworkAdmin, addSite, addUser, createTestDb, fakeServer, fakeSupabase } from './support/db.ts';
 
 const site = (key: string, extra: Partial<SiteInfo> = {}): SiteInfo => ({ id: `id-${key}`, key, name: key, pathPrefix: null, isDefault: false, domains: [], ...extra });

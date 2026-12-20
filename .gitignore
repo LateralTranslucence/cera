@@ -9,3 +9,5 @@ supabase/.temp
 .vercel
 dist
 packages/create-cera/template
+# Built from each site's own static files (sites/<key>/public/), by lib/site-files.ts.
+/examples/next-site/public/
