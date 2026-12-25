@@ -129,7 +129,7 @@ Pages keep working after the update with no changes, rendered per request as bef
 
 1. **Every site's page route** (`app/(site)/[[...path]]/page.tsx`, and `app/sites/<key>/[[...path]]/page.tsx` for each other site): delete `export const dynamic = 'force-dynamic';`, and export `generateStaticParams` beside `generateMetadata`. With one folder per site, in `sites/<key>/page.tsx`: `export const generateStaticParams = cera.staticParams;` (or `shop.staticParams`), and in the route file `export { default, generateMetadata, generateStaticParams } from '@/sites/<key>/page.tsx';`. Otherwise in the route file itself: `export const generateStaticParams = cera.staticParams;`.
 2. **Each site other than the first:** move its route files one folder down, into `[base]`: `git mv app/sites/<key>/layout.tsx 'app/sites/<key>/[base]/layout.tsx'` and `git mv 'app/sites/<key>/[[...path]]' 'app/sites/<key>/[base]/[[...path]]'` (with `mkdir -p 'app/sites/<key>/[base]'` first).
-3. **Its layout** takes `params` and hands it on: `export default async function ShopLayout({ children, params }: { children: ReactNode; params: SiteParams })` (`SiteParams` from `@lateraltranslucence/cera/next`), with `shop.loadMenu('main', params)` and `shop.href('/', params)`. Without `params` they read the host, and the pages render per request.
+3. **Its layout** takes `params` and hands it on: `export default async function ShopLayout({ children, params }: { children: ReactNode; params: SiteParams })` (`SiteParams` from `@lateraltranslucence/cera/next/site`), with `shop.loadMenu('main', params)` and `shop.href('/', params)`. Without `params` they read the host, and the pages render per request.
 4. **The site's own code:** look for `headers()` and `cookies()` in layouts and views. Move what needs them to the browser, or accept that those pages render per request.
 
 The first site needs no `[base]`: its links start at the root on every host. `next build` shows whether it worked: the site routes are listed as `●` (SSG), not `ƒ` (Dynamic). Until a site's routes are moved (step 2), its pages still work: its page gets the base as the first part of its path, and takes it off.
@@ -138,12 +138,12 @@ The first site needs no `[base]`: its links start at the root on every host. `ne
 
 Next sends the browser every client component a route's server code imports, whether the page draws it or not. `cera/server.tsx` gives `createCera` the admin's browser side (`admin-client.tsx`: Cera's `AdminClient`, with the page editor, Tiptap and ProseMirror, over half a megabyte), and with several sites every site's, and every site's views. A layout or page that imported it, even only for `cera.site('shop')`, would send its visitors the admin, and every site's admin and components. A dynamic `import()` doesn't avoid it: Next counts those modules too. Only not importing them does.
 
-So each site's `site.tsx` also makes the site's public side: a handle from a Cera that knows only that site and has no admin (`publicSite`, in `cera/public.tsx`). Its layout, page, views and helpers import that (with one site, `site` from `sites/default/site.tsx`):
+So each site's `site.tsx` also makes the site's public side: a handle with the site's pages and nothing of the admin (`publicSite`, in `cera/public.tsx`, which calls `createSite` from `@lateraltranslucence/cera/next/site`). Its layout, page, views and helpers import that (with one site, `site` from `sites/default/site.tsx`), and take what else they use from Cera (`defineSite`, `NavMenu`, `Panels`, `jsonLdString`, `SiteParams`, `ViewProps`) from `@lateraltranslucence/cera/next/site` too, never `@lateraltranslucence/cera/next`: that one has `createCera`, and Next counts everything a module re-exports, so `NavMenu` from it brings the admin's sidebar, lists and approval screens to every page:
 
 ```tsx
 // sites/shop/site.tsx
 export const shopSite = defineSite({ key: 'shop', contentTypes: shopTypes, views: { … } });
-export const shop = publicSite(shopSite); // createCera({ sites: [site], Client: () => null }).site(site.key)
+export const shop = publicSite(shopSite); // createSite(site): its pages, menus, links, preview banner; no admin, no Client
 
 // sites/shop/page.tsx
 import { shop } from './site.tsx';
@@ -153,21 +153,31 @@ export default shop.SitePage;
 sites: [defaultSite, { ...shopSite, Client: ShopAdminClient }],
 ```
 
-A site's pages, menus and links depend only on the database's list of sites and the data cache, not on the other sites, and both Ceras read them under the same cache keys and tags, so publishing in the admin drops the pages the handle kept. That holds only if the handle is made the way `cera/server.tsx`'s Cera is: with `sites` once it lists several, without while there is one (`add-site` switches `cera/public.tsx` when it adds the second site). A site's `Client` goes in `cera/server.tsx`, not in its `defineSite`, because its pages import `site.tsx`. And `site.tsx` imports the site's views, so a view that uses the handle must use it while it draws, not when its file loads.
+A site's pages, menus and links depend only on the database's list of sites and the data cache, not on the other sites, and `createSite` and `createCera` build them the same way, under the same cache keys and tags, so publishing in the admin drops the pages the handle kept. That holds only if the handle is made the way `cera/server.tsx`'s Cera is: with the site's key once it lists `sites` (`createSite(site)`), without while there is one (`createSite({ contentTypes: site.contentTypes, views: site.views })`). `add-site` switches `cera/public.tsx` when it adds the second site. If `cera/server.tsx` gives `createCera` options that change what a page shows or where it posts (`publicClient`, `apiPath`), give them to `createSite` too, in its second argument. A site's `Client` goes in `cera/server.tsx`, not in its `defineSite`, because its pages import `site.tsx`. And `site.tsx` imports the site's views, so a view that uses the handle must use it while it draws, not when its file loads.
 
-In the example this took each public page from 773 KB of JavaScript (200 KB with Brotli) to 185 KB (47 KB). To check an install, run `next build` and look in each site's `.next/server/app/…/[[...path]]/page_client-reference-manifest.js`: no `admin-client` or other site's module should be listed. A few of Cera's own admin components (the sidebar, content list and approvals: about 26 KB) still come with `createCera` itself.
+In the example this took each public page from 773 KB of JavaScript (200 KB with Brotli) to 185 KB (47 KB), and `createSite` about 25 KB more (Cera's admin sidebar, content list and approval screens, which came with `createCera` itself). To check an install, run `next build` and look in each site's `.next/server/app/…/[[...path]]/page_client-reference-manifest.js`: no `admin-client`, other site's module or `admin/` module (`AdminSidebar`, `ContentList`, `ApprovalList`, `ApprovalSettingsForm`) should be listed.
 
 ### Upgrading an install (Cera 0.8 and earlier)
 
 Installs made before this have every site's layout and page import `cera/server.tsx`, so every public page carries the admin's page editor, and with several sites every site's client code (in one install with eight sites, 1.5 MB of JavaScript per page, 400 KB compressed). They keep working; to slim them down, by hand, once:
 
-1. **`cera/public.tsx`:** copy it from Cera's example (`examples/next-site/cera/public.tsx`) for an install with several sites. With one site, change its `return` line to the one-site form, made as that `cera/server.tsx` is: `return createCera({ contentTypes: site.contentTypes, views: site.views, Client: NoAdmin });`. If `cera/server.tsx` gives `createCera` options that change what a page shows or where it posts (`icons`, `publicClient`, `apiPath`), give them there too.
+1. **`cera/public.tsx`:** copy it from Cera's example (`examples/next-site/cera/public.tsx`) for an install with several sites. With one site, change its `return` line to the one-site form, made as that `cera/server.tsx` is: `return createSite({ contentTypes: site.contentTypes, views: site.views });`. If `cera/server.tsx` gives `createCera` options that change what a page shows or where it posts (`icons`, `publicClient`, `apiPath`), give them there too.
 2. **Each site's `site.tsx`:** take `Client` out of its `defineSite` (and the `admin-client.tsx` import), and export its handle: `export const shop = publicSite(shopSite);` (the first site's: `export const site = publicSite(defaultSite);`).
 3. **`cera/server.tsx`:** import each site's admin client and list the site with it, `{ ...shopSite, Client: ShopAdminClient }`. The first site's stays createCera's own `Client`.
 4. **Each site's layout, page, views and helpers:** replace `import { cera } from '@/cera/server.tsx'` and `cera.site('shop')` with `import { shop } from './site.tsx'` (or `'../site.tsx'`), and the first site's `cera.SitePage`, `cera.loadMenu` and the rest with `site.…`. A view that uses the handle uses it while drawing, not at the top of its file: `site.tsx` imports the views. Only `app/admin/`, `app/api/cera/` and `cera/actions.ts` should still import `cera/server.tsx`; `grep -rn "cera/server" sites app` shows what's left.
 5. **Check:** `next build`, then `grep -l admin-client .next/server/app/'(site)'/'[[...path]]'/page_client-reference-manifest.js .next/server/app/sites/*/'[base]'/'[[...path]]'/page_client-reference-manifest.js` should print nothing.
 
-Nothing in the database changes, and pages stay kept and dropped on publish as before.
+Nothing in the database changes, and pages stay kept and dropped on publish as before. Then follow the next section too.
+
+### Moving a site's pages to `createSite` (installs from Cera 0.8)
+
+An install whose `cera/public.tsx` makes each site's handle with `createCera(…, Client: NoAdmin)` keeps working, but every public page still carries Cera's admin sidebar, content list and approval screens (about 26 KB, 7 KB with Brotli). To drop them, once:
+
+1. **`cera/public.tsx`:** `npm run add-site` does this step when it next adds a site, if the file is as Cera wrote it. By hand: import `createSite, type PublicSite, type SiteDefinition` from `@lateraltranslucence/cera/next/site` instead of `createCera`, delete `NoAdmin`, make it `export function publicSite(site: SiteDefinition): PublicSite`, and change the `return` line: `return createSite(site);` with several sites, `return createSite({ contentTypes: site.contentTypes, views: site.views });` with one. Options you gave that `createCera` (`publicClient`, `apiPath`) go in `createSite`'s second argument. Or copy the file from Cera's example (several sites) or from create-cera's template (one).
+2. **Each site's `site.tsx`, layout, views and helpers:** import from `@lateraltranslucence/cera/next/site`, not `@lateraltranslucence/cera/next` (`defineSite`, `NavMenu`, `Panels`, `PanelBoundary`, `jsonLdString`, `pageMetadata`, `SiteParams`, `ViewProps`, `CeraSite` are all there). `grep -rn "cera/next'" sites app/'(site)' app/sites cera/public.tsx` shows what's left; only `admin-client.tsx` files may keep `@lateraltranslucence/cera/admin`.
+3. **Check:** `next build`, then `grep -lE 'AdminSidebar|ContentList|ApprovalList' .next/server/app/'(site)'/'[[...path]]'/page_client-reference-manifest.js .next/server/app/sites/*/'[base]'/'[[...path]]'/page_client-reference-manifest.js` should print nothing.
+
+Cache keys and tags are as before, so kept pages are dropped on publish as they were.
 
 ## Releasing
 
