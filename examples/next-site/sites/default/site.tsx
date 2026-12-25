@@ -7,7 +7,7 @@ import 'server-only';
  * (admin-client.tsx, which cera/server.tsx hands to createCera). Everything
  * the site is made of is in this folder.
  */
-import { defineSite } from '@lateraltranslucence/cera/next';
+import { defineSite } from '@lateraltranslucence/cera/next/site';
 import { publicSite } from '@/cera/public.tsx';
 import { LandingPageView } from './components/LandingPageView.tsx';
 import { contentTypes } from './content-types/index.ts';

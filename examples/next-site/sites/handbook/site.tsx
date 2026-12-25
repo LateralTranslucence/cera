@@ -6,7 +6,7 @@ import 'server-only';
  * Cera's own page types have theirs). Everything the site is made of is in
  * this folder.
  */
-import { defineSite } from '@lateraltranslucence/cera/next';
+import { defineSite } from '@lateraltranslucence/cera/next/site';
 import { publicSite } from '@/cera/public.tsx';
 import { handbookTypes } from './content-types.ts';
 

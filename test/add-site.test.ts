@@ -102,7 +102,7 @@ test('the example lists its two sites the way add-site would', () => {
 test('each site’s public side is made the way cera/server.tsx’s Cera is: from a list of sites once there are several', () => {
   // What create-cera gives a new site: one site, made without `sites`, as its cera/server.tsx is.
   const single = read(repo, 'packages', 'create-cera', 'overrides', 'cera', 'public.tsx');
-  assert.match(single, /return createCera\(\{ contentTypes: site\.contentTypes, views: site\.views, Client: NoAdmin \}\);/);
+  assert.match(single, /return createSite\(\{ contentTypes: site\.contentTypes, views: site\.views \}\);/);
   // add-site makes it the example's, which lists its sites.
   const several = read(example, 'cera', 'public.tsx');
   assert.deepEqual(wirePublic(single), { ok: true, source: several });
@@ -116,7 +116,28 @@ test('each site’s public side is made the way cera/server.tsx’s Cera is: fro
   assert.deepEqual(wirePublic(null), { ok: true, source: several });
   const own = wirePublic("export const publicSite = (site) => makeIt(site);\n");
   assert.equal(own.ok, false);
-  assert.match(!own.ok ? own.instructions : '', /createCera\(\{ sites: \[site\], Client: NoAdmin \}\)\.site\(site\.key\)/);
+  assert.match(!own.ok ? own.instructions : '', /return createSite\(site\);/);
+});
+
+test('add-site moves a cera/public.tsx from before createSite to it: no `Client`, and none of the admin', () => {
+  const several = read(example, 'cera', 'public.tsx');
+  // What Cera 0.8 wrote: a createCera given a Client it never drew, for one site and for several.
+  for (const name of ['one', 'several']) {
+    const before = read(repo, 'test', 'support', 'public-before-site', `${name}.tsx.txt`);
+    assert.match(before, /Client: NoAdmin/);
+    assert.deepEqual(wirePublic(before), { ok: true, source: several }, name);
+    // Moved by hand, with the line but not the template's comment.
+    const byHand = before.replace(/^ *\/\/ (One|Several) site.*\n/m, '');
+    assert.notEqual(byHand, before);
+    assert.deepEqual(wirePublic(byHand), { ok: true, source: several }, `${name}, by hand`);
+  }
+  // Changed beyond Cera's (its own options to createCera, say): left alone, with what to write.
+  const own = read(repo, 'test', 'support', 'public-before-site', 'one.tsx.txt').replace('Client: NoAdmin })', "Client: NoAdmin, apiPath: '/api/x' })");
+  const left = wirePublic(own);
+  assert.equal(left.ok, false);
+  assert.match(!left.ok ? left.instructions : '', /cera\/next\/site/);
+  // What it writes brings none of the admin, and needs no Client.
+  assert.doesNotMatch(several, /createCera\(|NoAdmin|Client:|from '@lateraltranslucence\/cera\/next'/);
 });
 
 test('no site’s layout, page or views import cera/server.tsx: it would send every site’s admin to their visitors', () => {
@@ -128,6 +149,21 @@ test('no site’s layout, page or views import cera/server.tsx: it would send ev
   }
   for (const path of ['cera/public.tsx', 'sites/default/site.tsx']) {
     assert.doesNotMatch(read(repo, 'packages', 'create-cera', 'overrides', path), /@\/cera\/server\.tsx|admin-client\.tsx'/, path);
+  }
+});
+
+test('a site’s files take Cera’s parts from cera/next/site, not cera/next: it has createCera, and with it the admin’s screens', () => {
+  // Next counts what a module re-exports, used or not, so NavMenu from cera/next brings the admin's sidebar and lists to every page.
+  const barrel = /from '@lateraltranslucence\/cera\/next'/;
+  const tracked = spawnSync('git', ['ls-files', 'sites', 'app/(site)', 'app/sites', 'cera/public.tsx'], { cwd: example, encoding: 'utf8' }).stdout.split('\n').filter(Boolean);
+  for (const path of tracked.filter((file) => /\.tsx?$/.test(file) && !file.endsWith('admin-client.tsx'))) {
+    assert.doesNotMatch(read(example, path), barrel, path);
+  }
+  for (const path of ['cera/public.tsx', 'sites/default/site.tsx']) {
+    assert.doesNotMatch(read(repo, 'packages', 'create-cera', 'overrides', path), barrel, path);
+  }
+  for (const [path, text] of Object.entries(siteFiles('shop'))) {
+    if (!path.endsWith('admin-client.tsx')) assert.doesNotMatch(text, barrel, path);
   }
 });
 

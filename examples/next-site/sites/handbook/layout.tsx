@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { NavMenu, type SiteParams } from '@lateraltranslucence/cera/next';
+import { NavMenu, type SiteParams } from '@lateraltranslucence/cera/next/site';
 import { handbook } from './site.tsx';
 // Cera's structural styles, then this site's own look. Import the site's
 // stylesheets here and nowhere else: one imported by a component would also
