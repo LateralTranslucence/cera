@@ -238,11 +238,8 @@ export interface CeraNetworkOptions extends Omit<CeraOptions, 'contentTypes' | '
   sitesChanged?: () => void;
 }
 
-/** One site of several, for createCera's `sites`: its key, content types and views, typed together. */
-export function defineSite<const Types extends readonly AnyContentType[]>(site: CeraSite<Types>): CeraSite<Types> {
-  if (!SITE_KEY.test(site.key) || NOT_A_SITE.has(site.key)) throw new Error(`defineSite: "${site.key}" can't be a site's key. Use lowercase letters, digits and hyphens (not "login" or "network").`);
-  return site;
-}
+// A site's site.tsx makes it, and the site's pages import that file, so it lives where they can import it without the admin.
+export { defineSite } from './define-site.ts';
 
 /** Which of several sites a createCera is for (createCera's own use). */
 interface Network extends SiteNetwork {

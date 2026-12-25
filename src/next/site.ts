@@ -36,6 +36,13 @@
  * Give it the options of cera/server.tsx's that change what a page shows or
  * where it posts: `views` and `icons` with the site, `publicClient`,
  * `serviceClient` and `apiPath` in the second argument.
+ *
+ * It also has what a site's site.tsx, layout and views use from Cera's
+ * React side (defineSite, NavMenu, Panels, PanelBoundary, jsonLdString,
+ * pageMetadata, the view types): take them from here, not from
+ * `@lateraltranslucence/cera/next`. That one has createCera too, and Next
+ * counts what a module re-exports, used or not, so importing NavMenu from
+ * it brings the admin's screens back.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AnyContentType } from '../content-type.ts';
@@ -45,6 +52,15 @@ import { publicClientFromEnv, serviceClientFromEnv } from './env.ts';
 import { NOT_A_SITE, SITE_KEY, siteIcons, sitePages, sitePlace, type PublicSiteOptions } from './public-site.tsx';
 
 export type { RouteParams, SiteIcons, SiteParams } from './public-site.tsx';
+// What a site's site.tsx, layout and views use besides, so they needn't import cera/next (which brings createCera, and with it the admin's screens).
+export { defineSite } from './define-site.ts';
+export type { CeraSite } from './cera.tsx';
+export { Panels, type PanelsProps } from './render.tsx';
+export { PanelBoundary, type PanelBoundaryProps } from './PanelBoundary.tsx';
+export { NavMenu } from './NavMenu.tsx';
+export { ExitPreviewLink } from './ExitPreviewLink.tsx';
+export { pageMetadata, jsonLdString, type PageMetadata, type MetadataOptions } from './metadata.ts';
+export { defineViews, type DefinedViews, type ViewProps, type Views } from './views.ts';
 
 /** The site: its content types, views and icons, and its key when it's one of several (a defineSite has all of these). */
 export interface SiteDefinition<Types extends readonly AnyContentType[] = readonly AnyContentType[]> extends Pick<PublicSiteOptions<Types>, 'contentTypes' | 'views' | 'icons'> {
