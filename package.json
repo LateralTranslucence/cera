@@ -48,6 +48,11 @@
       "types": "./dist/panels/index.d.ts",
       "default": "./dist/panels/index.js"
     },
+    "./panels/*": {
+      "source": "./src/panels/*.panel.ts",
+      "types": "./dist/panels/*.panel.d.ts",
+      "default": "./dist/panels/*.panel.js"
+    },
     "./forms": {
       "source": "./src/forms/index.ts",
       "types": "./dist/forms/index.d.ts",

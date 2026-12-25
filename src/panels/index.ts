@@ -3,14 +3,22 @@
  * Developers Only theme. Their types live in the reserved `cera/` namespace,
  * so a site's own panels can't collide with them.
  *
- *   import { corePanels } from '@lateraltranslucence/cera/panels';
- *   defineContentType({ …, panels: [...corePanels, myPanel] });
+ * A site lists the ones it uses, each from its own entry,
+ * `@lateraltranslucence/cera/panels/<name>` (the type without `cera/`):
  *
- * or pick some: `panels: [blocks, featuredPost, textMedia]`. `PanelFrame`
- * renders what every panel shares (section, background, title, copy), for
- * site panels that should look like core ones.
+ *   import { accordion } from '@lateraltranslucence/cera/panels/accordion';
+ *   import { textMedia } from '@lateraltranslucence/cera/panels/text-media';
+ *   defineContentType({ …, panels: [accordion, textMedia, myPanel] });
  *
- * Components are imported only when a page renders them. `Html` and the CTA
+ * Next sends a route's visitors the client code of every panel its server
+ * modules import, rendered or not, dynamic `import()`s and re-exports
+ * included. So a site's content types take panels from those entries, not
+ * from this one: this one has all of them, with `corePanels` (every core
+ * panel, for an admin or a showcase that wants them all) and the client
+ * components FormClient and SearchClient.
+ *
+ * `PanelFrame` renders what every panel shares (section, background, title,
+ * copy), for site panels that should look like core ones. `Html` and the CTA
  * links are exported too, for site components (like a hero) that render the
  * same field types.
  */
