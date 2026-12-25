@@ -7,6 +7,7 @@ import 'server-only';
  * entries of its own. Everything the site is made of is in this folder.
  */
 import { defineSite } from '@lateraltranslucence/cera/next';
+import { publicSite } from '@/cera/public.tsx';
 import { contentTypes } from './content-types/index.ts';
 
 export const defaultSite = defineSite({
@@ -15,3 +16,11 @@ export const defaultSite = defineSite({
   // Your own types' views, by type name, e.g. { case_study: CaseStudyView } (from ./components/).
   views: {},
 });
+
+/**
+ * The site's pages, menus, links and preview banner, for its layout, page
+ * and views (cera/public.tsx): not cera/server.tsx, which would send the
+ * admin, page editor and all, to its visitors. A view that uses it should do
+ * so when a page is drawn, not when it loads: this file imports the views.
+ */
+export const site = publicSite(defaultSite);

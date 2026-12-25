@@ -17,7 +17,7 @@ const template = join(here, 'template');
 const LEFT_OUT = new Set(['README.md', 'package.json', 'scripts/import-developers-only.ts', 'sites/default/content-types/landing-page.ts', 'sites/default/components/LandingPageView.tsx']);
 /** Files a new site gets instead of the example's (packages/create-cera/overrides). */
 const overrides = join(here, 'overrides');
-const OVERRIDDEN = ['cera/server.tsx', 'cera/colors.ts', 'sites/default/site.tsx', 'sites/default/content-types/index.ts'];
+const OVERRIDDEN = ['cera/server.tsx', 'cera/public.tsx', 'cera/colors.ts', 'sites/default/site.tsx', 'sites/default/content-types/index.ts'];
 
 rmSync(template, { recursive: true, force: true });
 
@@ -95,7 +95,7 @@ A site is one folder in \`sites/\`, like a theme. Everything it is made of is th
 
 \`\`\`
 sites/default/
-  site.tsx            what Cera is told: its content types and views
+  site.tsx            what Cera is told: its content types and views; and its public side, for its layout, page and views
   content-types/      its content types (index.ts lists them; your own go beside it, one file each)
   admin-client.tsx    its admin's browser side
   layout.tsx          its frame: header, menus, stylesheets
@@ -109,7 +109,8 @@ sites/default/
 
 Outside the sites' folders:
 
-- \`cera/server.tsx\`: \`createCera\`, with the site (or the list of sites). \`cera/actions.ts\` is the admin's server action and \`cera/colors.ts\` the background palette every site's admin shares.
+- \`cera/server.tsx\`: \`createCera\`, with the site (or the list of sites) and the admin. \`cera/actions.ts\` is the admin's server action and \`cera/colors.ts\` the background palette every site's admin shares.
+- \`cera/public.tsx\`: a site's public side (\`publicSite\`), from a Cera that knows only that site and has no admin. A site's layout, page and views import their own (\`site\` from \`sites/default/site.tsx\`), never \`cera/server.tsx\`: Next sends the browser every client component a route's server code imports, and that file brings the admin, page editor and all (over half a megabyte), and every site's views.
 - \`app/\` holds routes only, because Next serves routes from nowhere else. The files under \`app/(site)/\` (the first site) and \`app/sites/<key>/[base]/\` (each other one) are a line or two each: they hand the route to the site's folder. Don't put code there, and don't add \`export const dynamic = 'force-dynamic'\`: published pages are rendered once and kept until something is published, and that would render them on every visit. \`app/admin\` and \`app/api/cera\` hand every admin screen and Cera's handlers (forms, search, preview, cleanup) to the package, so updating Cera updates them.
 - \`public/\` is not in git and is not edited: it is built from the sites' \`public/\` folders, laid over one another, when the dev server or a build starts (\`lib/site-files.ts\`, from \`next.config.ts\`), and kept up to date while the dev server runs. A file at \`sites/shop/public/shop/logo.svg\` is served at \`/shop/logo.svg\`, so keep each added site's files in a folder of its own name there (the first site's are at the top). Two sites with a file at the same address stops the build.
 - \`lib/\` and \`scripts/\`: the install's own tools (\`add-site\`, \`go-live\`, \`seed\`, \`env\`).
@@ -117,7 +118,7 @@ Outside the sites' folders:
 
 ## Another site
 
-\`npm run add-site -- shop\` adds a second site to this install: one deployment and one database, with its own content types, pages, media, people and design. It writes the site's folder, \`sites/shop/\` (and the one-line route files in \`app/sites/shop/\`), lists the site in \`cera/server.tsx\`, and adds its row to the local database. The site is then at /shop and its admin at /admin/shop (the first site's moves to /admin/default). \`--domain shop.example.com\` gives it a domain; \`npm run go-live\` adds the sites' domains to the Vercel project. Network admins set names, path prefixes and domains at /admin/network.
+\`npm run add-site -- shop\` adds a second site to this install: one deployment and one database, with its own content types, pages, media, people and design. It writes the site's folder, \`sites/shop/\` (and the one-line route files in \`app/sites/shop/\`), lists the site in \`cera/server.tsx\` (switching \`cera/public.tsx\` to several sites), and adds its row to the local database. The site is then at /shop and its admin at /admin/shop (the first site's moves to /admin/default). \`--domain shop.example.com\` gives it a domain; \`npm run go-live\` adds the sites' domains to the Vercel project. Network admins set names, path prefixes and domains at /admin/network.
 
 ## Updating Cera
 

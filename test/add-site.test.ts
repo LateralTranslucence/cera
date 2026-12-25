@@ -1,4 +1,4 @@
-// Adding a site to an install (examples/next-site/lib/add-site.ts): its folder, and the change to cera/server.tsx.
+// Adding a site to an install (examples/next-site/lib/add-site.ts): its folder, and the changes to cera/server.tsx and cera/public.tsx.
 // And the public/ folder built from every site's static files (examples/next-site/lib/site-files.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { camel, devPort, keyProblem, layoutProblem, nameFromKey, parseAddSite, siteFiles, SITES_COMMENT, wireSite } from '../examples/next-site/lib/add-site.ts';
+import { camel, devPort, handleName, keyProblem, layoutProblem, nameFromKey, parseAddSite, publicFile, siteFiles, SITES_COMMENT, wirePublic, wireSite } from '../examples/next-site/lib/add-site.ts';
 
 const repo = join(import.meta.dirname, '..');
 const example = join(repo, 'examples', 'next-site');
@@ -49,9 +49,18 @@ test('the example’s second site is what add-site writes: one folder, and the r
   for (const [path, text] of Object.entries(files)) assert.equal(read(example, path), text, path);
   // Its own names in code, whatever the key.
   const shop = siteFiles('my-shop');
-  assert.match(shop['sites/my-shop/site.tsx']!, /export const myShopSite = defineSite\(\{ key: 'my-shop', contentTypes: myShopTypes, Client: MyShopAdminClient \}\);/);
+  assert.match(shop['sites/my-shop/site.tsx']!, /export const myShopSite = defineSite\(\{ key: 'my-shop', contentTypes: myShopTypes \}\);/);
+  assert.match(shop['sites/my-shop/site.tsx']!, /export const myShop = publicSite\(myShopSite\);/);
   assert.match(shop['sites/my-shop/admin-client.tsx']!, /export function MyShopAdminClient/);
-  assert.match(shop['sites/my-shop/layout.tsx']!, /const myShop = cera\.site\('my-shop'\);/);
+  assert.match(shop['sites/my-shop/layout.tsx']!, /import \{ myShop \} from '\.\/site\.tsx';/);
+  assert.match(shop['sites/my-shop/page.tsx']!, /import \{ myShop \} from '\.\/site\.tsx';/);
+  // Its public side never brings the admin: nothing but cera/server.tsx imports the admin's browser side.
+  for (const [path, text] of Object.entries(shop)) {
+    assert.doesNotMatch(text, /from '[^']*(\/cera\/server|admin-client)\.tsx'/, path);
+  }
+  // A handle doesn't take a name the site's files already use.
+  assert.deepEqual([handleName('shop'), handleName('cera'), handleName('public-site'), handleName('menu'), handleName('metadata')], ['shop', 'cera', 'thisSite', 'thisSite', 'thisSite']);
+  assert.match(siteFiles('menu')['sites/menu/layout.tsx']!, /thisSite\.loadMenu\('main', params\)/);
   assert.match(shop['sites/my-shop/layout.tsx']!, /title: \{ default: "My shop"/);
   // What's in app/ only hands the route over, under [base] so the layout knows what links start with.
   assert.equal(shop['app/sites/my-shop/[base]/layout.tsx']!.split('\n')[2], "export { default, metadata } from '@/sites/my-shop/layout.tsx';");
@@ -67,8 +76,8 @@ test('an install with one site becomes one with several, its own site first', ()
   const wired = wireSite(single, 'shop');
   assert.equal(wired.ok, true, JSON.stringify(wired));
   if (!wired.ok) return;
-  assert.match(wired.source, /import \{ defaultSite \} from '@\/sites\/default\/site\.tsx';\nimport \{ shopSite \} from '@\/sites\/shop\/site\.tsx';\n/);
-  assert.ok(wired.source.includes(['export const cera = createCera({', `  ${SITES_COMMENT}`, '  sites: [', '    defaultSite,', '    shopSite,', '  ],', '  // The admin’s browser side'.replace('’', "'")].join('\n')), wired.source);
+  assert.match(wired.source, /import \{ defaultSite \} from '@\/sites\/default\/site\.tsx';\nimport \{ shopSite \} from '@\/sites\/shop\/site\.tsx';\nimport \{ ShopAdminClient \} from '@\/sites\/shop\/admin-client\.tsx';\n/);
+  assert.ok(wired.source.includes(['export const cera = createCera({', `  ${SITES_COMMENT}`, '  sites: [', '    defaultSite,', '    { ...shopSite, Client: ShopAdminClient },', '  ],', '  // The admin’s browser side'.replace('’', "'")].join('\n')), wired.source);
   assert.doesNotMatch(wired.source, /defaultSite\.(contentTypes|views)/);
   assert.doesNotMatch(wired.source, /One site so far/);
 
@@ -76,8 +85,8 @@ test('an install with one site becomes one with several, its own site first', ()
   const again = wireSite(wired.source, 'blog');
   assert.equal(again.ok, true);
   if (!again.ok) return;
-  assert.ok(again.source.includes('    defaultSite,\n    shopSite,\n    blogSite,\n  ],'), again.source);
-  assert.match(again.source, /import \{ shopSite \} from '@\/sites\/shop\/site\.tsx';\nimport \{ blogSite \} from '@\/sites\/blog\/site\.tsx';\n/);
+  assert.ok(again.source.includes('    defaultSite,\n    { ...shopSite, Client: ShopAdminClient },\n    { ...blogSite, Client: BlogAdminClient },\n  ],'), again.source);
+  assert.match(again.source, /import \{ ShopAdminClient \} from '@\/sites\/shop\/admin-client\.tsx';\nimport \{ blogSite \} from '@\/sites\/blog\/site\.tsx';\nimport \{ BlogAdminClient \} from '@\/sites\/blog\/admin-client\.tsx';\n/);
   // Asked twice: nothing changes.
   assert.deepEqual(wireSite(again.source, 'blog'), { ok: true, source: again.source, already: true });
 });
@@ -85,9 +94,41 @@ test('an install with one site becomes one with several, its own site first', ()
 test('the example lists its two sites the way add-site would', () => {
   const server = read(example, 'cera', 'server.tsx');
   assert.deepEqual(wireSite(server, 'handbook'), { ok: true, source: server, already: true });
-  assert.ok(server.includes(`  ${SITES_COMMENT}\n  sites: [\n    defaultSite,\n    handbookSite,\n  ],`));
+  assert.ok(server.includes(`  ${SITES_COMMENT}\n  sites: [\n    defaultSite,\n    { ...handbookSite, Client: HandbookAdminClient },\n  ],`));
   const more = wireSite(server, 'shop');
-  assert.ok(more.ok && more.source.includes('    handbookSite,\n    shopSite,\n  ],'));
+  assert.ok(more.ok && more.source.includes('    { ...handbookSite, Client: HandbookAdminClient },\n    { ...shopSite, Client: ShopAdminClient },\n  ],'));
+});
+
+test('each site’s public side is made the way cera/server.tsx’s Cera is: from a list of sites once there are several', () => {
+  // What create-cera gives a new site: one site, made without `sites`, as its cera/server.tsx is.
+  const single = read(repo, 'packages', 'create-cera', 'overrides', 'cera', 'public.tsx');
+  assert.match(single, /return createCera\(\{ contentTypes: site\.contentTypes, views: site\.views, Client: NoAdmin \}\);/);
+  // add-site makes it the example's, which lists its sites.
+  const several = read(example, 'cera', 'public.tsx');
+  assert.deepEqual(wirePublic(single), { ok: true, source: several });
+  assert.equal(publicFile(), several);
+  assert.deepEqual(wirePublic(several), { ok: true, source: several, already: true });
+  // One moved by hand, with the line but not the template's comment, is switched too.
+  const byHand = single.replace(/^ *\/\/ One site:.*\n/m, '');
+  assert.notEqual(byHand, single);
+  assert.deepEqual(wirePublic(byHand), { ok: true, source: several });
+  // An install from before it gets one; one Cera didn't write is left alone, with the change to make.
+  assert.deepEqual(wirePublic(null), { ok: true, source: several });
+  const own = wirePublic("export const publicSite = (site) => makeIt(site);\n");
+  assert.equal(own.ok, false);
+  assert.match(!own.ok ? own.instructions : '', /createCera\(\{ sites: \[site\], Client: NoAdmin \}\)\.site\(site\.key\)/);
+});
+
+test('no site’s layout, page or views import cera/server.tsx: it would send every site’s admin to their visitors', () => {
+  const tracked = spawnSync('git', ['ls-files', 'sites', 'app/(site)', 'app/sites'], { cwd: example, encoding: 'utf8' }).stdout.split('\n').filter(Boolean);
+  assert.ok(tracked.length > 0);
+  for (const path of tracked.filter((file) => /\.tsx?$/.test(file) && !file.endsWith('admin-client.tsx'))) {
+    const text = read(example, path);
+    assert.doesNotMatch(text, /@\/cera\/server\.tsx|\/admin-client\.tsx'/, path);
+  }
+  for (const path of ['cera/public.tsx', 'sites/default/site.tsx']) {
+    assert.doesNotMatch(read(repo, 'packages', 'create-cera', 'overrides', path), /@\/cera\/server\.tsx|admin-client\.tsx'/, path);
+  }
 });
 
 test('a server.tsx Cera didn’t write is left alone, with the change to make', () => {
@@ -96,7 +137,8 @@ test('a server.tsx Cera didn’t write is left alone, with the change to make', 
   assert.equal(wired.ok, false);
   if (wired.ok) return;
   assert.match(wired.instructions, /import \{ shopSite \} from '@\/sites\/shop\/site\.tsx';/);
-  assert.match(wired.instructions, / {4}defaultSite,\n {4}shopSite,/);
+  assert.match(wired.instructions, /import \{ ShopAdminClient \} from '@\/sites\/shop\/admin-client\.tsx';/);
+  assert.match(wired.instructions, / {4}defaultSite,\n {4}\{ \.\.\.shopSite, Client: ShopAdminClient \},/);
   // So is one from before sites had folders (contentTypes and views named in the file itself).
   const earlier = "import { createCera } from '@lateraltranslucence/cera/next';\nimport { contentTypes } from './index.ts';\n\nexport const cera = createCera({\n  contentTypes,\n  views: {},\n});\n";
   assert.equal(wireSite(earlier, 'shop').ok, false);

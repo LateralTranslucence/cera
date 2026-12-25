@@ -1,13 +1,11 @@
 import type { ReactNode } from 'react';
 import { NavMenu, type SiteParams } from '@lateraltranslucence/cera/next';
-import { cera } from '@/cera/server.tsx';
+import { handbook } from './site.tsx';
 // Cera's structural styles, then this site's own look. Import the site's
-// stylesheets here and nowhere else: one imported by a component would load
-// on every site.
+// stylesheets here and nowhere else: one imported by a component would also
+// load in the admin, which imports every site's views (cera/server.tsx).
 import '@lateraltranslucence/cera/site.css';
 import './styles/site.css';
-
-const handbook = cera.site('handbook');
 
 export const metadata = { title: { default: "Handbook", template: "%s · Handbook" } };
 

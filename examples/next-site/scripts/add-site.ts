@@ -4,12 +4,14 @@
  *   npm run add-site -- shop
  *   npm run add-site -- shop --name "The Shop" --domain shop.example.com
  *
- * 1. Its folder, sites/shop/: what defines it (site.tsx), its content
- *    types, the admin's browser side, its layout, page, styles and static
- *    files; and the one-line route files in app/sites/shop/ that Next
- *    needs. Files that exist are left alone.
- * 2. Its entry in cera/server.tsx's list of sites. An install with one
- *    site becomes one with several, its own site first (key `default`).
+ * 1. Its folder, sites/shop/: what defines it and its public side
+ *    (site.tsx), its content types, the admin's browser side, its layout,
+ *    page, styles and static files; and the one-line route files in
+ *    app/sites/shop/ that Next needs. Files that exist are left alone.
+ * 2. Its entry in cera/server.tsx's list of sites, with its admin's browser
+ *    side. An install with one site becomes one with several, its own site
+ *    first (key `default`), and cera/public.tsx, which makes each site's
+ *    public side, makes it the same way (it's written if it isn't there).
  * 3. Its row in the database the env file points at: .env.local for the
  *    local stack. For the hosted one, run this script with .env.hosted (as
  *    `npm run seed` is), or add the row on the admin's Network screen after
@@ -20,7 +22,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
-import { ADD_SITE_USAGE, devPort, layoutProblem, parseAddSite, siteFiles, wireSite } from '../lib/add-site.ts';
+import { ADD_SITE_USAGE, devPort, layoutProblem, parseAddSite, siteFiles, wirePublic, wireSite } from '../lib/add-site.ts';
 
 const args = process.argv.slice(2);
 if (args.includes('--help') || args.includes('-h')) {
@@ -62,6 +64,19 @@ else if (wired.already) console.log('  kept     cera/server.tsx (it defines the 
 else {
   writeFileSync(server, wired.source);
   console.log('  changed  cera/server.tsx');
+}
+
+// cera/public.tsx: each site's public side, made the way cera/server.tsx's Cera now is.
+const publicPath = join(root, 'cera', 'public.tsx');
+const hadPublic = existsSync(publicPath);
+const publicWired = wirePublic(hadPublic ? readFileSync(publicPath, 'utf8') : null);
+if (!publicWired.ok) console.log(`\n${publicWired.instructions}\n`);
+else if (publicWired.already) console.log('  kept     cera/public.tsx');
+else {
+  writeFileSync(publicPath, publicWired.source);
+  console.log(`  ${hadPublic ? 'changed' : 'wrote  '}  cera/public.tsx`);
+  // An install from before it: its other sites' pages still import cera/server.tsx, and so get every site's admin.
+  if (!hadPublic) console.log('\nThe other sites’ layouts and pages still import cera/server.tsx, which sends every site’s admin to their visitors. Have them import their own site’s public side instead: "Upgrading an install (Cera 0.8 and earlier)" in Cera’s README.\n');
 }
 
 // 3. The database row.
