@@ -1,15 +1,17 @@
 /**
  * The whole admin, the public site's pages and menus, and Cera's route
  * handlers, from one call. A site keeps a few short files in `app/` and its
- * settings in `cera/`:
+ * settings in `cera/`; its pages come from createSite (./site.ts), the same
+ * public side without the admin:
  *
  *   // cera/server.tsx: the admin and Cera's handlers
  *   import 'server-only';
  *   export const cera = createCera({ contentTypes, views, Client: CeraAdminClient, mail: smtpMail() });
  *
- *   // cera/public.tsx (or the site's site.tsx): the site's pages, from a Cera with no admin
+ *   // cera/public.tsx (or the site's site.tsx): the site's pages, with no admin
  *   import 'server-only';
- *   export const site = createCera({ contentTypes, views, Client: () => null });
+ *   import { createSite } from '@lateraltranslucence/cera/next/site';
+ *   export const site = createSite({ contentTypes, views });
  *
  *   // cera/actions.ts: the admin's one server action
  *   'use server';
@@ -30,15 +32,17 @@
  * The site's layout shows menus with `site.loadMenu('main')` (and NavMenu)
  * and the preview banner with `<site.PreviewBanner />`.
  *
- * The site's layout, page and views import `site`, never `cera`'s module:
- * Next sends the browser every client component a route's server modules
- * import, drawn or not, and `cera` is given the admin's `Client`
- * (AdminClient, with the page editor: over half a megabyte). A dynamic
- * `import()` of it doesn't help; Next counts those too. The two read the
- * same rows under the same cache keys and tags, so publishing in the admin
- * drops what `site` kept. Give `site` the options of `cera`'s that change
- * what a page shows or where it posts (`views`, `icons`, `publicClient`,
- * `apiPath`); its `Client` is never drawn.
+ * The site's layout, page and views import `site`, never `cera`'s module,
+ * and take Cera's parts (NavMenu, Panels, defineSite…) from cera/next/site,
+ * not cera/next: Next sends the browser every client component a route's
+ * server modules import or re-export, drawn or not, and `cera` brings the
+ * admin's screens and is given the admin's `Client` (AdminClient, with the
+ * page editor: over half a megabyte). A dynamic `import()` of it doesn't
+ * help; Next counts those too. createCera builds its public side as
+ * createSite does (./public-site.tsx), so the two read the same rows under
+ * the same cache keys and tags, and publishing in the admin drops what
+ * `site` kept. Give `site` the options of `cera`'s that change what a page
+ * shows or where it posts (`views`, `icons`, `publicClient`, `apiPath`).
  *
  * Published pages are rendered on their first visit and kept, until
  * something is published (./cache.ts); draft-mode preview renders per
@@ -56,9 +60,9 @@
  * CSS). The proxy (./proxy) sends each request to its site's folder, by the
  * request's domain or path prefix (../sites.ts):
  *
- *   // sites/shop/site.tsx: the shop, and its pages from a Cera that knows only the shop
+ *   // sites/shop/site.tsx: the shop, and its pages (createSite, by its key)
  *   export const shopSite = defineSite({ key: 'shop', contentTypes: shopTypes });
- *   export const shop = createCera({ sites: [shopSite], Client: () => null }).site('shop');
+ *   export const shop = createSite(shopSite);
  *
  *   // cera/server.tsx: every site, each with its admin's browser side
  *   export const cera = createCera({
@@ -78,9 +82,9 @@
  * `cera.site('shop')`: that module lists every site's `Client` and every
  * site's views, so the shop's visitors would get all of them (above). A
  * site's handle depends only on the database's site list and the data
- * cache, not on the other sites, so a Cera of one site serves its pages as
- * the full one would. Make it the way cera/server.tsx's Cera is made: with
- * `sites` once that lists the sites (pages are then cached under the site's
+ * cache, not on the other sites, so createSite serves its pages as the
+ * full Cera would. Make it the way cera/server.tsx's Cera is made: with the
+ * site's key once that lists `sites` (pages are then cached under the
  * key), without while there is one. Made the other way, the two would keep
  * pages apart, and publishing wouldn't drop the site's. And a site's
  * `Client` is added where cera/server.tsx lists it, not in its defineSite:
@@ -92,8 +96,8 @@
  * host.
  *
  * The default site stays where one site's pages are (app/(site)/…), with
- * its own handle made the same way (`.site('default')`). Each key is a site
- * in the database (cera_sites).
+ * its own handle made the same way (`createSite(defaultSite)`). Each key is
+ * a site in the database (cera_sites).
  *
  * The admin stays one set of files (app/admin/[[...path]]/page.tsx and the
  * one server action). Each site's screens are under its key
@@ -668,9 +672,9 @@ export type Cera<Types extends readonly AnyContentType[] = readonly AnyContentTy
 /** What createCera returns for several: the default site's (as for one site), and each site's by key. */
 export type CeraNetwork = Cera & {
   /**
-   * One site's pages, menus, link prefix and the rest, by its key. A site's
-   * own pages use a handle from a Cera that knows only that site instead,
-   * so they don't import this one's admin (see createCera).
+   * One site's pages, menus, link prefix and the rest, by its key, with its
+   * admin. A site's own pages use createSite (cera/next/site) instead, so
+   * they don't import this one's admin (see createCera).
    */
   site: (key: string) => Cera;
   /** The keys of the sites defined in code. */
