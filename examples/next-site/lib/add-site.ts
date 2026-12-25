@@ -234,7 +234,8 @@ export function wireSite(source: string, key: string): Wired {
 /** How cera/public.tsx makes a site's public side in an install with several sites, and with one. */
 const SEVERAL_LINE = 'return createCera({ sites: [site], Client: NoAdmin }).site(site.key);';
 const PUBLIC_SEVERAL = `  // Several sites: made as cera/server.tsx's Cera is, from a list of sites (here only this one).\n  ${SEVERAL_LINE}`;
-const PUBLIC_ONE = /^[ \t]*\/\/ One site:[^\n]*\n[ \t]*return createCera\(\{ contentTypes: site\.contentTypes, views: site\.views, Client: NoAdmin \}\);$/m;
+// The comment above it is the template's; an install moved by hand (the README's upgrade notes) may have only the line.
+const PUBLIC_ONE = /^(?:[ \t]*\/\/ One site:[^\n]*\n)?[ \t]*return createCera\(\{ contentTypes: site\.contentTypes, views: site\.views, Client: NoAdmin \}\);$/m;
 
 /**
  * cera/public.tsx, for an install with several sites: what each site's

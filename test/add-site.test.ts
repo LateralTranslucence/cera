@@ -108,6 +108,10 @@ test('each site’s public side is made the way cera/server.tsx’s Cera is: fro
   assert.deepEqual(wirePublic(single), { ok: true, source: several });
   assert.equal(publicFile(), several);
   assert.deepEqual(wirePublic(several), { ok: true, source: several, already: true });
+  // One moved by hand, with the line but not the template's comment, is switched too.
+  const byHand = single.replace(/^ *\/\/ One site:.*\n/m, '');
+  assert.notEqual(byHand, single);
+  assert.deepEqual(wirePublic(byHand), { ok: true, source: several });
   // An install from before it gets one; one Cera didn't write is left alone, with the change to make.
   assert.deepEqual(wirePublic(null), { ok: true, source: several });
   const own = wirePublic("export const publicSite = (site) => makeIt(site);\n");
