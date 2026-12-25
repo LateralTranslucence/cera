@@ -27,7 +27,7 @@ If saves or page loads stall for many seconds, check Docker's memory: each local
 
 Vercel builds from `examples/next-site` but installs from the repository root (`cd ../.. && npm ci`), because the site uses the library through the npm workspace. Its environment variables are `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` and `CERA_PREVIEW_SECRET`.
 
-The same values, plus the hosted admin account, are in `.env.hosted` (not committed). Live page reads are cached (`cera.SitePage`); publishing or unpublishing in the admin clears the cache at once. Changes made any other way, like the seed below, show on the live site within five minutes.
+The same values, plus the hosted admin account, are in `.env.hosted` (not committed). Published pages are rendered on their first visit and kept (`cera.SitePage`; `next build` lists the site routes as SSG); publishing or unpublishing in the admin drops them at once, so the next visit shows the change. Changes made any other way, like the seed below, show on the live site within a minute or five.
 
 To apply new migrations and seed the hosted project:
 
@@ -51,7 +51,7 @@ Each site is one folder in `sites/`, like a theme; `app/` holds only the route f
 | `sites/default/public/` | Its static files, served from the root (`/cera-seal-small.svg`, the admin's icon) |
 | `sites/handbook/` | The second site, the Handbook: `site.tsx`, content types, browser wrapper, layout, page, styles and static files. `npm run add-site -- handbook` wrote it (`scripts/add-site.ts`, `lib/add-site.ts`), with its route files in `app/sites/handbook/` |
 | `cera/server.tsx` | The package's `createCera` with the list of sites, and email by SMTP (`smtpMail`). Sign-in, the Supabase clients and the icon sets (the site's own icons, then Lucide) come from the package's defaults |
-| `app/(site)/`, `app/sites/handbook/` | One-line route files that hand the main site's and the Handbook's layout and pages to their folders (Next serves routes from `app/` only), with each route's `dynamic` setting |
+| `app/(site)/`, `app/sites/handbook/[base]/` | One-line route files that hand the main site's and the Handbook's layout and pages to their folders (Next serves routes from `app/` only). `[base]` is what the Handbook's links start with where it was asked for (`_` on its domain, `handbook` under its prefix), which the proxy puts in the address |
 | `app/admin/[[...path]]/page.tsx`, `app/admin/layout.tsx` | Every admin screen (`cera.Page`) at `/admin/…`, each site's under its key: each type's list, new and edit screens at `/admin/<site>/<editor.path>` (`/admin/default/pages`, `/admin/default/forms`, …), the Network screen, Approvals, Submissions, Media, People, Settings, Account and sign-in; and the admin's fonts and CSS |
 | `app/api/cera/[...path]/route.ts` | Cera's route handlers (`cera.routes`) at `/api/cera/…`: `forms` (where forms post), `search` (the Search panel), `preview` (from the admin, by session), `draft` (for outside tools: `?secret=…&slug=about`), `exit-preview`, `submissions.csv` (editors and admins), `sign-out` and `cleanup` (daily, for Vercel Cron: `vercel.json`, `CRON_SECRET`) |
 | `proxy.ts` | Refreshes the admin's Supabase session cookies and sends each request to its site, by domain or path prefix (the package's `ceraProxy`) |

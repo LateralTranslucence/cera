@@ -100,7 +100,7 @@ sites/shop/
 
 `cera/server.tsx` only lists the sites; the install's first site is `sites/default/`. Two things live outside a site's folder because Next insists:
 
-- **Routes.** Next serves routes from `app/` only, so `app/(site)/` (the first site) and `app/sites/<key>/` hold a line or two per route that re-export the site's `layout.tsx` and `page.tsx`. A route's own settings (`export const dynamic = 'force-dynamic'`) stay in the `app/` file, because Next reads them there and not through a re-export.
+- **Routes.** Next serves routes from `app/` only, so `app/(site)/` (the first site) and `app/sites/<key>/[base]/` hold a line or two per route that re-export the site's `layout.tsx` and `page.tsx` (with `generateMetadata` and `generateStaticParams`). `[base]` is what the site's links start with where it was asked for: the proxy rewrites `shop.example.com/about` to `/sites/shop/_/about` and `example.com/shop/about` to `/sites/shop/shop/about`, and the layout hands its `params` to `loadMenu` and `href`. A route's own settings (`export const revalidate`, say) would stay in the `app/` file, because Next reads them there and not through a re-export.
 - **Static files.** Next serves one `public/` folder, so it is built from every `sites/*/public/`, laid over one another, when the dev server or a build starts (`lib/site-files.ts`, called from `next.config.ts`; in development it follows changes). `public/` is not in git. A file at `sites/shop/public/shop/logo.svg` is served at `/shop/logo.svg`; two sites with a file at the same address stops the build.
 
 ### Moving an install to one folder per site
@@ -113,9 +113,26 @@ To move one, by hand, once:
 2. Move the palette (`backgroundColors` in `cera/index.ts`) to `cera/colors.ts`.
 3. For each site, make `sites/<key>/` (the first site: `sites/default/`) and move in its content types (`cera/index.ts` and `cera/content-types/` → `content-types/`; `cera/sites/<key>/index.ts` → `content-types.ts`), its `admin-client.tsx`, its `layout.tsx`, page and stylesheets from `app/`, its components, and its static files (`public/…` → `sites/<key>/public/…`, then `git rm -r --cached public`). Fix the imports; `@/` is the install's root.
 4. Give each site a `site.tsx` that exports its `defineSite({ key, contentTypes, views, Client })`, and have `cera/server.tsx` import and list them (`sites: [defaultSite, shopSite]`), or with one site hand over `contentTypes: defaultSite.contentTypes, views: defaultSite.views`.
-5. Leave in `app/` only the re-exports: `export { default, metadata } from '@/sites/<key>/layout.tsx';` and `export { default, generateMetadata } from '@/sites/<key>/page.tsx';` with `export const dynamic = 'force-dynamic';` kept beside the second.
+5. Leave in `app/` only the re-exports: `export { default, metadata } from '@/sites/<key>/layout.tsx';` and `export { default, generateMetadata } from '@/sites/<key>/page.tsx';`. Then make the pages cacheable (below).
 
 Nothing in the database changes, and addresses stay the same.
+
+## Published pages are kept
+
+A published page is rendered on its first visit and then served from the cache (Vercel's, or `next start`'s), with `Cache-Control: s-maxage=…` rather than `private, no-store`. Publishing or unpublishing anything in the admin (a page, a menu, a form) drops that site's kept pages, so the next visit renders them fresh; a site's name, prefix or domains changed at `/admin/network` drop every site's. Changes made outside the admin (a seed script, SQL) show within five minutes (one for a site of several). Draft-mode preview and History's old versions render per request, as before.
+
+For that, nothing a page renders may read the request: Cera's `SitePage`, `loadMenu`, `href` and `PreviewBanner` read only draft mode, and the proxy puts what a site's links start with in the address (`[base]`), so no `headers()` is needed. A site's own layout or view that calls `headers()` or `cookies()` makes its pages render per request again (and `draftMode()` is fine). Search results and form tokens are fetched by the browser, so they stay per visitor.
+
+### Upgrading an install (Cera 0.7 and earlier)
+
+Pages keep working after the update with no changes, rendered per request as before. To have them kept:
+
+1. **Every site's page route** (`app/(site)/[[...path]]/page.tsx`, and `app/sites/<key>/[[...path]]/page.tsx` for each other site): delete `export const dynamic = 'force-dynamic';`, and export `generateStaticParams` beside `generateMetadata`. With one folder per site, in `sites/<key>/page.tsx`: `export const generateStaticParams = cera.staticParams;` (or `shop.staticParams`), and in the route file `export { default, generateMetadata, generateStaticParams } from '@/sites/<key>/page.tsx';`. Otherwise in the route file itself: `export const generateStaticParams = cera.staticParams;`.
+2. **Each site other than the first:** move its route files one folder down, into `[base]`: `git mv app/sites/<key>/layout.tsx 'app/sites/<key>/[base]/layout.tsx'` and `git mv 'app/sites/<key>/[[...path]]' 'app/sites/<key>/[base]/[[...path]]'` (with `mkdir -p 'app/sites/<key>/[base]'` first).
+3. **Its layout** takes `params` and hands it on: `export default async function ShopLayout({ children, params }: { children: ReactNode; params: SiteParams })` (`SiteParams` from `@lateraltranslucence/cera/next`), with `shop.loadMenu('main', params)` and `shop.href('/', params)`. Without `params` they read the host, and the pages render per request.
+4. **The site's own code:** look for `headers()` and `cookies()` in layouts and views. Move what needs them to the browser, or accept that those pages render per request.
+
+The first site needs no `[base]`: its links start at the root on every host. `next build` shows whether it worked: the site routes are listed as `●` (SSG), not `ƒ` (Dynamic). Until a site's routes are moved (step 2), its pages still work: its page gets the base as the first part of its path, and takes it off.
 
 ## Releasing
 
