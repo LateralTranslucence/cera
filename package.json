@@ -33,6 +33,11 @@
       "types": "./dist/next/cache.d.ts",
       "default": "./dist/next/cache.js"
     },
+    "./next/site": {
+      "source": "./src/next/site.ts",
+      "types": "./dist/next/site.d.ts",
+      "default": "./dist/next/site.js"
+    },
     "./next/proxy": {
       "source": "./src/next/proxy.ts",
       "types": "./dist/next/proxy.d.ts",
