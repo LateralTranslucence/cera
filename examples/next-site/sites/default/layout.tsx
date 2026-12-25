@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { NavMenu } from '@lateraltranslucence/cera/next';
+import { NavMenu } from '@lateraltranslucence/cera/next/site';
 import { site } from './site.tsx';
 // Cera's structural styles (the Developers Only theme's base layer), then this
 // site's own look. Import the site's stylesheets here and nowhere else: one

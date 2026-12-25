@@ -1,15 +1,17 @@
 /**
  * The whole admin, the public site's pages and menus, and Cera's route
  * handlers, from one call. A site keeps a few short files in `app/` and its
- * settings in `cera/`:
+ * settings in `cera/`; its pages come from createSite (./site.ts), the same
+ * public side without the admin:
  *
  *   // cera/server.tsx: the admin and Cera's handlers
  *   import 'server-only';
  *   export const cera = createCera({ contentTypes, views, Client: CeraAdminClient, mail: smtpMail() });
  *
- *   // cera/public.tsx (or the site's site.tsx): the site's pages, from a Cera with no admin
+ *   // cera/public.tsx (or the site's site.tsx): the site's pages, with no admin
  *   import 'server-only';
- *   export const site = createCera({ contentTypes, views, Client: () => null });
+ *   import { createSite } from '@lateraltranslucence/cera/next/site';
+ *   export const site = createSite({ contentTypes, views });
  *
  *   // cera/actions.ts: the admin's one server action
  *   'use server';
@@ -30,15 +32,17 @@
  * The site's layout shows menus with `site.loadMenu('main')` (and NavMenu)
  * and the preview banner with `<site.PreviewBanner />`.
  *
- * The site's layout, page and views import `site`, never `cera`'s module:
- * Next sends the browser every client component a route's server modules
- * import, drawn or not, and `cera` is given the admin's `Client`
- * (AdminClient, with the page editor: over half a megabyte). A dynamic
- * `import()` of it doesn't help; Next counts those too. The two read the
- * same rows under the same cache keys and tags, so publishing in the admin
- * drops what `site` kept. Give `site` the options of `cera`'s that change
- * what a page shows or where it posts (`views`, `icons`, `publicClient`,
- * `apiPath`); its `Client` is never drawn.
+ * The site's layout, page and views import `site`, never `cera`'s module,
+ * and take Cera's parts (NavMenu, Panels, defineSite…) from cera/next/site,
+ * not cera/next: Next sends the browser every client component a route's
+ * server modules import or re-export, drawn or not, and `cera` brings the
+ * admin's screens and is given the admin's `Client` (AdminClient, with the
+ * page editor: over half a megabyte). A dynamic `import()` of it doesn't
+ * help; Next counts those too. createCera builds its public side as
+ * createSite does (./public-site.tsx), so the two read the same rows under
+ * the same cache keys and tags, and publishing in the admin drops what
+ * `site` kept. Give `site` the options of `cera`'s that change what a page
+ * shows or where it posts (`views`, `icons`, `publicClient`, `apiPath`).
  *
  * Published pages are rendered on their first visit and kept, until
  * something is published (./cache.ts); draft-mode preview renders per
@@ -56,9 +60,9 @@
  * CSS). The proxy (./proxy) sends each request to its site's folder, by the
  * request's domain or path prefix (../sites.ts):
  *
- *   // sites/shop/site.tsx: the shop, and its pages from a Cera that knows only the shop
+ *   // sites/shop/site.tsx: the shop, and its pages (createSite, by its key)
  *   export const shopSite = defineSite({ key: 'shop', contentTypes: shopTypes });
- *   export const shop = createCera({ sites: [shopSite], Client: () => null }).site('shop');
+ *   export const shop = createSite(shopSite);
  *
  *   // cera/server.tsx: every site, each with its admin's browser side
  *   export const cera = createCera({
@@ -78,9 +82,9 @@
  * `cera.site('shop')`: that module lists every site's `Client` and every
  * site's views, so the shop's visitors would get all of them (above). A
  * site's handle depends only on the database's site list and the data
- * cache, not on the other sites, so a Cera of one site serves its pages as
- * the full one would. Make it the way cera/server.tsx's Cera is made: with
- * `sites` once that lists the sites (pages are then cached under the site's
+ * cache, not on the other sites, so createSite serves its pages as the
+ * full Cera would. Make it the way cera/server.tsx's Cera is made: with the
+ * site's key once that lists `sites` (pages are then cached under the
  * key), without while there is one. Made the other way, the two would keep
  * pages apart, and publishing wouldn't drop the site's. And a site's
  * `Client` is added where cera/server.tsx lists it, not in its defineSite:
@@ -92,8 +96,8 @@
  * host.
  *
  * The default site stays where one site's pages are (app/(site)/…), with
- * its own handle made the same way (`.site('default')`). Each key is a site
- * in the database (cera_sites).
+ * its own handle made the same way (`createSite(defaultSite)`). Each key is
+ * a site in the database (cera_sites).
  *
  * The admin stays one set of files (app/admin/[[...path]]/page.tsx and the
  * one server action). Each site's screens are under its key
@@ -103,43 +107,35 @@
  * network admins. A site whose content types differ from the others' needs
  * its own browser wrapper (its `Client`, given in cera/server.tsx).
  */
-import { cache, type ComponentType, type ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { draftMode, headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { adminPathOf, adminTitleOf, matchRoute, rootTypeOf, type AnyContentType } from '../content-type.ts';
-import type { PageIssue } from '../document.ts';
+import { adminPathOf, adminTitleOf, rootTypeOf, type AnyContentType } from '../content-type.ts';
 import { approvalEmail, type ApprovalNotice } from '../approvals.ts';
 import { CERA_ROLES, roleAtLeast } from '../roles.ts';
-import { baseOfSegment, siteAddress, siteBase, withBase, type SiteInfo } from '../sites.ts';
+import { siteAddress, type SiteInfo } from '../sites.ts';
 import { formType } from '../forms/form-type.ts';
 import { iconType } from '../icons/icon-type.ts';
-import { createIconLibrary, type IconLibrary } from '../icons/library.ts';
-import { lucideIcons } from '../icons/lucide.ts';
-import { menuType } from '../menus/menu-type.ts';
-import type { MenuLink } from '../menus/model.ts';
-import { mediaUrl } from '../media-url.ts';
 import type { AdminScreenProps } from '../admin/AdminClient.tsx';
 import { adminPage } from '../pages/admin-page.ts';
-import { landingPage } from '../pages/landing-page.ts';
-import { simplePage } from '../pages/simple-page.ts';
-import { LandingPageView, SimplePageView } from '../pages/views.tsx';
-import { findDraftPage, findPublishedPage, getApprovalSettings, getMenu, getRevisionPage, isNetworkAdmin, listCeraUsers, listPages, listSubmissions, supabaseIcons } from '../supabase/index.ts';
+import { getApprovalSettings, isNetworkAdmin, listCeraUsers, listPages, listSubmissions } from '../supabase/index.ts';
 import { createAdminActions, type AdminActions, type AdminActionsOptions } from './admin-actions.ts';
 import { createAdminScreens, type AdminItem, type ShellProps } from './admin-screens.tsx';
 import { createStaffAuth, type StaffAuth, type Staff } from './auth.ts';
-import { cachedSites, cacheLive, createLoadContexts, pagesChanged, type SiteScope } from './cache.ts';
+import { cacheLive, cachedSites, pagesChanged } from './cache.ts';
 import { createCleanupHandler } from './cleanup.ts';
 import { publicClientFromEnv, requiredEnv, serviceClientFromEnv } from './env.ts';
-import { ExitPreviewLink } from './ExitPreviewLink.tsx';
 import { createFormHandler, type FormHandlerOptions } from './forms.ts';
 import { createNetworkAdmin, idsOf } from './network.tsx';
-import { pageMetadata } from './metadata.ts';
-import { createExitPreviewHandler, createPreviewHandler, previewedVersion, previewSecret } from './preview.ts';
+import { createExitPreviewHandler, createPreviewHandler, previewSecret } from './preview.ts';
+import { NOT_A_SITE, requestHost, SITE_KEY, siteIcons, sitePages, sitePlace, type RouteParams, type SiteIcons, type SiteNetwork } from './public-site.tsx';
 import { createSearchHandler } from './search.ts';
 import { createSubmissionsExportHandler } from './submissions.ts';
 import { TeamScreen, teamItems } from './team.tsx';
-import { defineViews, type ViewProps, type Views } from './views.ts';
+import type { Views } from './views.ts';
+
+export type { SiteParams } from './public-site.tsx';
 
 /** One email Cera sends: what createCera's `mail` gets (cera/smtp's smtpMail makes one). */
 export interface CeraEmail {
@@ -182,7 +178,7 @@ export interface CeraOptions<Types extends readonly AnyContentType[] = readonly 
    * several. Default: the Icon type's icons (when the site has it), then
    * Lucide. `false` for none.
    */
-  icons?: ((client: SupabaseClient, draft: boolean, site?: string) => IconLibrary) | false;
+  icons?: SiteIcons | false;
   /**
    * Sends Cera's emails: form alerts and confirmations, and approval notices
    * (cera/smtp's smtpMail() sends them by SMTP). Without it, form emails are
@@ -246,52 +242,16 @@ export interface CeraNetworkOptions extends Omit<CeraOptions, 'contentTypes' | '
   sitesChanged?: () => void;
 }
 
-const SITE_KEY = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-/** First parts of the admin's address that aren't a site's: /admin/login and /admin/network. */
-const NOT_A_SITE = new Set(['login', 'network']);
-
-/** One site of several, for createCera's `sites`: its key, content types and views, typed together. */
-export function defineSite<const Types extends readonly AnyContentType[]>(site: CeraSite<Types>): CeraSite<Types> {
-  if (!SITE_KEY.test(site.key) || NOT_A_SITE.has(site.key)) throw new Error(`defineSite: "${site.key}" can't be a site's key. Use lowercase letters, digits and hyphens (not "login" or "network").`);
-  return site;
-}
+// A site's site.tsx makes it, and the site's pages import that file, so it lives where they can import it without the admin.
+export { defineSite } from './define-site.ts';
 
 /** Which of several sites a createCera is for (createCera's own use). */
-interface Network {
-  key: string;
-  sites: () => Promise<SiteInfo[]>;
+interface Network extends SiteNetwork {
   /** The keys of every site defined in code: the ones with an admin to open. */
   keys: () => string[];
 }
 
-/** Whether this request is a draft-mode preview; false outside a request. */
-async function inPreview(): Promise<boolean> {
-  try {
-    return (await draftMode()).isEnabled;
-  } catch {
-    return false;
-  }
-}
-
-/** The host the visitor asked for, or undefined outside a request. */
-async function requestHost(): Promise<string | undefined> {
-  try {
-    const request = await headers();
-    return request.get('x-forwarded-host') ?? request.get('host') ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-type Params = { params: Promise<{ base?: string; path?: string[] }>; searchParams?: Promise<Record<string, string | string[] | undefined>> };
-
-/**
- * A layout's or page's params, as `loadMenu` and `href` take them: `base`
- * is the route's `[base]` segment (app/sites/<key>/[base]/…), which the
- * proxy fills in. Without it they read the request's host, which makes the
- * page render per request.
- */
-export type SiteParams = { base?: string } | Promise<{ base?: string }>;
+type Params = RouteParams;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BUILT_IN = new Set(['login', 'account', 'users', 'settings', 'approvals', 'media', 'submissions']);
@@ -308,49 +268,9 @@ function createOne<const Types extends readonly AnyContentType[]>(options: CeraO
   const basePath = network ? `${adminRoot}/${network.key}` : adminRoot;
   const apiPath = options.apiPath ?? '/api/cera';
   const { contentTypes, Client } = options;
-  /** This site as the database has it, when it's one of several. */
-  async function siteInfo(): Promise<SiteInfo> {
-    const found = (await network!.sites()).find((site) => site.key === network!.key);
-    if (!found) throw new Error(`createCera: the site "${network!.key}" isn't in the database. Add a row to cera_sites with that key (it can take a minute to show).`);
-    return found;
-  }
-  /**
-   * What the site's addresses start with on this host; in preview, a site
-   * with a domain is under its prefix here. The default site's start at the
-   * root on every host, so its pages don't ask for the host (which would
-   * make them render per request).
-   */
-  const baseFor = async (preview: boolean) => {
-    const info = await siteInfo();
-    return info.isDefault ? '' : siteBase(await network!.sites(), info, await requestHost(), { preview });
-  };
-  const scope: SiteScope | undefined = network && {
-    key: network.key,
-    id: async () => (await siteInfo()).id,
-    base: async () => baseFor(await inPreview()),
-  };
-  const siteId = async () => scope?.id();
-  /**
-   * What links start with: from the route's `[base]` segment when there is
-   * one (the proxy puts it in the address), else from the request's host. A
-   * segment that isn't a base is not found.
-   */
-  const baseIn = async (params?: SiteParams): Promise<string> => {
-    if (!scope) return '';
-    const segment = params && (await params).base;
-    if (segment === undefined) return scope.base();
-    const base = baseOfSegment(segment);
-    if (base === null) notFound();
-    return base;
-  };
-  /**
-   * The public site has nothing to show while its row isn't in the site list:
-   * a row added outside the admin takes up to a minute to appear, and the
-   * proxy can know it first. Not found, rather than an error.
-   */
-  const listedOrNotFound = async () => {
-    if (network && !(await network.sites()).some((site) => site.key === network.key)) notFound();
-  };
+  // Where the site is (its row, link prefix and cache scope), as its public side (./public-site.tsx) has it.
+  const place = sitePlace(network);
+  const { siteInfo, baseFor, scope } = place;
   const cached = { site: scope?.key };
   /** Cera's endpoints for this site: under /sites/<key> when it's one of several. */
   const siteApi = scope ? `${apiPath}/sites/${scope.key}` : apiPath;
@@ -377,11 +297,7 @@ function createOne<const Types extends readonly AnyContentType[]>(options: CeraO
   const hasForms = contentTypes.some((contentType) => contentType.name === formType.name);
   const formsType = contentTypes.find((contentType) => contentType.name === formType.name);
   const iconsType = contentTypes.find((contentType) => contentType.name === iconType.name);
-  const menusType = contentTypes.find((contentType) => contentType.name === menuType.name);
-  const icons =
-    options.icons === false
-      ? undefined
-      : (options.icons ?? ((client: SupabaseClient, draft: boolean, site?: string) => createIconLibrary(iconsType ? [supabaseIcons(client, { draft, site }), lucideIcons] : [lucideIcons])));
+  const icons = siteIcons(contentTypes, options.icons);
   // Admin pages (cera/pages' adminPage, or a type extended from it) are read under Team.
   const adminPagesType = contentTypes.find((contentType) => rootTypeOf(contentType) === adminPage);
   const ownScreens: Record<string, CeraScreen> = {
@@ -733,170 +649,8 @@ function createOne<const Types extends readonly AnyContentType[]>(options: CeraO
   /* The public site                                                   */
   /* ---------------------------------------------------------------- */
 
-  /** Cera's views for its own page types, by the type they're built on. */
-  const builtInViews = new Map<AnyContentType, ComponentType<ViewProps<AnyContentType>>>([
-    [landingPage, LandingPageView as ComponentType<ViewProps<AnyContentType>>],
-    [simplePage, SimplePageView as ComponentType<ViewProps<AnyContentType>>],
-  ]);
-  const views = defineViews(contentTypes, {
-    ...Object.fromEntries(contentTypes.flatMap((contentType) => (builtInViews.has(rootTypeOf(contentType)) ? [[contentType.name, builtInViews.get(rootTypeOf(contentType))!]] : []))),
-    ...options.views,
-  } as Views<Types>);
-  /** How panels' `load` looks up linked pages, forms, icons and searches: live (cached) for visitors, working copies in draft mode. */
-  const loadContext = createLoadContexts({
-    contentTypes,
-    publicClient,
-    serviceClient,
-    ...(icons && { icons }),
-    ...(scope && { site: scope }),
-    endpoints: { forms: `${siteApi}/forms`, search: `${siteApi}/search` },
-  });
-
-  const logIssue = (slug: string) => (issue: PageIssue) => console.warn(`cera: [${slug}] ${issue.severity} ${issue.code} at ${issue.path.join('.')}: ${issue.message}`);
-  /** The content types routed at `route` (e.g. `/[slug]`). */
-  const typesAt = (route: string) => views.routedTypes.filter((contentType) => contentType.route === route);
-  // Live reads go through Next's data cache (tag cera:pages, and the site's own); publishing clears it. Issues are logged on a real read, not a cache hit.
-  const publishedPage = cacheLive(
-    'routed-page',
-    (site: string | undefined, route: string, slug: string) => findPublishedPage(publicClient(), typesAt(route), slug, { onIssue: logIssue(slug), site }),
-    cached,
-  );
-
-  /** Keyed by the address as a string, so the page and its metadata share one read per request. */
-  const pageAt = cache(async (address: string) => {
-    const match = matchRoute(views.routedTypes, address ? address.split('/') : []);
-    if (!match) return null;
-    const { types, slug } = match;
-    await listedOrNotFound();
-    const { isEnabled: draft } = await draftMode();
-    const site = await siteId();
-    const working = draft ? await findDraftPage(serviceClient(), types, slug, { onIssue: logIssue(slug), site }) : await publishedPage(site, types[0]!.route!, slug);
-    const wanted = draft && working ? await previewedVersion() : null;
-    const old = wanted && wanted.pageId === working!.page.id ? await getRevisionPage(serviceClient(), types, wanted.pageId, wanted.version, { onIssue: logIssue(slug), site }) : null;
-    const found = old ?? working;
-    if (!found) return null;
-    const contentType = types.find((routedType) => routedType.name === found.type)!;
-    if (!draft && contentType.hidden?.(found.page as never)) return null;
-    return { ...found, draft, version: old ? wanted!.version : undefined };
-  });
-
-  /**
-   * The page at an address, of whichever type is routed there (each type's
-   * `route`; `/` is the page whose type's `url` gives it): the live revision
-   * (cached), the working copy in draft mode, or an old version History asked
-   * to preview. Null when there's nothing to show (nothing routed there,
-   * missing, or hidden outside draft mode). `path` is the address's segments.
-   */
-  const loadPage = (path: readonly string[]) => pageAt(path.join('/'));
-
-  /**
-   * A site page's address within the site, and what its links start with,
-   * from the route's params. The default site's (and one site's) are at the
-   * root. Any other site's route is app/sites/<key>/[base]/[[...path]]: the
-   * proxy rewrote the address to /sites/<key>/<base>/<path>. A route file
-   * from before `[base]` (app/sites/<key>/[[...path]]) gets the base as the
-   * path's first segment instead, and still works.
-   */
-  async function placeOf(params: Params['params']): Promise<{ path: string[]; base: string }> {
-    const { base: segment, path = [] } = await params;
-    if (!network) return { path, base: '' };
-    await listedOrNotFound();
-    if ((await siteInfo()).isDefault) return { path, base: '' };
-    if (segment !== undefined) return { path, base: await baseIn({ base: segment }) };
-    const [first, ...rest] = path;
-    const base = baseOfSegment(first);
-    if (base === null) notFound();
-    return { path: rest, base };
-  }
-
-  /**
-   * Every page of the site, at the addresses its type's `route` gives it:
-   * `app/(site)/[[...path]]/page.tsx` exports it (another site's,
-   * `app/sites/<key>/[base]/[[...path]]/page.tsx`). It reads nothing from
-   * the request but draft mode, so a published page is rendered once and
-   * kept until something is published (see ./cache.ts).
-   */
-  async function SitePage({ params }: Params) {
-    const { path, base } = await placeOf(params);
-    const loaded = await loadPage(path);
-    if (!loaded) notFound();
-    const View = views.viewFor(loaded.type);
-    return <View page={loaded.page as never} contentType={views.typeOf(loaded.type)} loadContext={loadContext(loaded.draft, base)} />;
-  }
-
-  /** Each page's title, description, image and robots (the type's `seo`). */
-  async function siteMetadata({ params }: Params) {
-    const loaded = await loadPage((await placeOf(params)).path);
-    return loaded ? pageMetadata(views.typeOf(loaded.type), loaded.page as never, { mediaUrl }) : {};
-  }
-
-  /**
-   * The site's routes' generateStaticParams: none ahead of time, so each page
-   * is rendered on its first visit and then kept (until something is
-   * published). Next needs one to keep pages whose address has a dynamic
-   * segment.
-   */
-  async function staticParams(): Promise<Array<{ base?: string; path?: string[] }>> {
-    return [];
-  }
-
-  /** Live menus go through the data cache with the pages, so publishing a menu or a page it links to refreshes them. */
-  const liveMenu = cacheLive(
-    'menu',
-    (site: string | undefined, base: string, slug: string) => {
-      const client = publicClient();
-      return getMenu(client, menusType!, slug, { contentTypes, site, base, ...(icons && { icons: icons(client, false, site) }) });
-    },
-    cached,
-  );
-
-  /** One menu, by its ID and what links start with: once per request. */
-  const menuAt = cache(async (slug: string, base: string): Promise<MenuLink[]> => {
-    const { isEnabled: draft } = await draftMode();
-    const site = await siteId();
-    if (!draft) return liveMenu(site, base, slug);
-    const client = serviceClient();
-    return getMenu(client, menusType!, slug, { contentTypes, draft: true, version: await previewedVersion(), site, base, ...(icons && { icons: icons(client, true, site) }) });
-  });
-
-  /**
-   * The menu with this ID (the Menu ID in the admin) as links: live, or the
-   * working copy in draft-mode preview (or the version History or an
-   * approval asked to preview). Empty when there's no such menu.
-   *
-   * In a layout of a site other than the default one, pass the layout's
-   * `params`: its `[base]` says what links start with, so the page needn't
-   * ask for the host and can be kept (`loadMenu('main', params)`).
-   */
-  async function loadMenu(slug: string, params?: SiteParams): Promise<MenuLink[]> {
-    if (!menusType) throw new Error('createCera: loadMenu needs the Menu content type (menuType from @lateraltranslucence/cera/menus) in contentTypes.');
-    await listedOrNotFound();
-    return menuAt(slug, await baseIn(params));
-  }
-
-  /**
-   * An address on this site, as a link: `/about` is `/shop/about` where the
-   * site is served under a prefix, and unchanged on its own domain. For links
-   * a layout writes itself (the logo's, say). Pass the layout's `params`, as
-   * for loadMenu (`href('/', params)`).
-   */
-  const href = async (path = '/', params?: SiteParams): Promise<string> => {
-    await listedOrNotFound();
-    return withBase(await baseIn(params), path);
-  };
-
-  /** Says so in draft-mode preview, with a link out of it. Nothing otherwise. Styled by `.draft-banner`. */
-  async function PreviewBanner() {
-    const { isEnabled: draft } = await draftMode();
-    if (!draft) return null;
-    const version = await previewedVersion();
-    return (
-      <div className="draft-banner" role="status">
-        {version ? `Previewing version ${version.version} of a page, from its history. Other pages show unpublished changes.` : 'Previewing unpublished changes.'}{' '}
-        <ExitPreviewLink endpoint={`${apiPath}/exit-preview`} />
-      </div>
-    );
-  }
+  // The same as createSite makes (./site.ts), so the two read and cache alike.
+  const pages = sitePages({ contentTypes, ...(options.views && { views: options.views }), icons, publicClient, serviceClient, apiPath }, place);
 
   return {
     Page,
@@ -905,15 +659,7 @@ function createOne<const Types extends readonly AnyContentType[]>(options: CeraO
     runAction,
     actions,
     screens,
-    SitePage,
-    siteMetadata,
-    staticParams,
-    loadPage,
-    loadMenu,
-    loadContext,
-    PreviewBanner,
-    views,
-    href,
+    ...pages,
     /** The signed-in person with at least this role on this site, or a redirect; and a client acting as them. */
     requireStaff,
     userClient: auth.userClient,
@@ -926,9 +672,9 @@ export type Cera<Types extends readonly AnyContentType[] = readonly AnyContentTy
 /** What createCera returns for several: the default site's (as for one site), and each site's by key. */
 export type CeraNetwork = Cera & {
   /**
-   * One site's pages, menus, link prefix and the rest, by its key. A site's
-   * own pages use a handle from a Cera that knows only that site instead,
-   * so they don't import this one's admin (see createCera).
+   * One site's pages, menus, link prefix and the rest, by its key, with its
+   * admin. A site's own pages use createSite (cera/next/site) instead, so
+   * they don't import this one's admin (see createCera).
    */
   site: (key: string) => Cera;
   /** The keys of the sites defined in code. */

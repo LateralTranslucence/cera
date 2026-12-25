@@ -6,7 +6,7 @@ import 'server-only';
  * theirs). `screens` and `items` here would add admin screens and sidebar
  * entries of its own. Everything the site is made of is in this folder.
  */
-import { defineSite } from '@lateraltranslucence/cera/next';
+import { defineSite } from '@lateraltranslucence/cera/next/site';
 import { publicSite } from '@/cera/public.tsx';
 import { contentTypes } from './content-types/index.ts';
 

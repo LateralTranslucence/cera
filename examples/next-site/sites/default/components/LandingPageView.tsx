@@ -1,5 +1,5 @@
 import { breadcrumbsFor } from '@lateraltranslucence/cera';
-import { jsonLdString, Panels, type ViewProps } from '@lateraltranslucence/cera/next';
+import { jsonLdString, Panels, type ViewProps } from '@lateraltranslucence/cera/next/site';
 import { Breadcrumbs, Hero } from '@lateraltranslucence/cera/pages/views';
 import type { landingPage } from '../content-types/index.ts';
 

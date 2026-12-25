@@ -11,7 +11,8 @@
  * 2. Its entry in cera/server.tsx's list of sites, with its admin's browser
  *    side. An install with one site becomes one with several, its own site
  *    first (key `default`), and cera/public.tsx, which makes each site's
- *    public side, makes it the same way (it's written if it isn't there).
+ *    public side, makes it the same way (it's written if it isn't there,
+ *    and one from before createSite is moved to it).
  * 3. Its row in the database the env file points at: .env.local for the
  *    local stack. For the hosted one, run this script with .env.hosted (as
  *    `npm run seed` is), or add the row on the admin's Network screen after
@@ -69,7 +70,8 @@ else {
 // cera/public.tsx: each site's public side, made the way cera/server.tsx's Cera now is.
 const publicPath = join(root, 'cera', 'public.tsx');
 const hadPublic = existsSync(publicPath);
-const publicWired = wirePublic(hadPublic ? readFileSync(publicPath, 'utf8') : null);
+const hadPublicSource = hadPublic ? readFileSync(publicPath, 'utf8') : null;
+const publicWired = wirePublic(hadPublicSource);
 if (!publicWired.ok) console.log(`\n${publicWired.instructions}\n`);
 else if (publicWired.already) console.log('  kept     cera/public.tsx');
 else {
@@ -77,6 +79,10 @@ else {
   console.log(`  ${hadPublic ? 'changed' : 'wrote  '}  cera/public.tsx`);
   // An install from before it: its other sites' pages still import cera/server.tsx, and so get every site's admin.
   if (!hadPublic) console.log('\nThe other sites’ layouts and pages still import cera/server.tsx, which sends every site’s admin to their visitors. Have them import their own site’s public side instead: "Upgrading an install (Cera 0.8 and earlier)" in Cera’s README.\n');
+  // One from before createSite, now moved to it: the other sites' files may still take NavMenu and the rest from cera/next, which brings the admin's screens.
+  else if (hadPublicSource?.includes('NoAdmin')) {
+    console.log('\ncera/public.tsx now uses createSite. If the other sites’ files import from @lateraltranslucence/cera/next, point them at @lateraltranslucence/cera/next/site: "Moving a site’s pages to createSite" in Cera’s README.\n');
+  }
 }
 
 // 3. The database row.

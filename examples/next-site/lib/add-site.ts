@@ -55,7 +55,7 @@ export function siteFiles(key: string, name = nameFromKey(key)): Record<string, 
  * Cera's own page types have theirs). Everything the site is made of is in
  * this folder.
  */
-import { defineSite } from '@lateraltranslucence/cera/next';
+import { defineSite } from '@lateraltranslucence/cera/next/site';
 import { publicSite } from '@/cera/public.tsx';
 import { ${types} } from './content-types.ts';
 
@@ -95,7 +95,7 @@ export function ${Client}(props: AdminScreenProps) {
 }
 `,
     [`sites/${key}/layout.tsx`]: `import type { ReactNode } from 'react';
-import { NavMenu, type SiteParams } from '@lateraltranslucence/cera/next';
+import { NavMenu, type SiteParams } from '@lateraltranslucence/cera/next/site';
 import { ${site} } from './site.tsx';
 // Cera's structural styles, then this site's own look. Import the site's
 // stylesheets here and nowhere else: one imported by a component would also
@@ -232,10 +232,53 @@ export function wireSite(source: string, key: string): Wired {
 }
 
 /** How cera/public.tsx makes a site's public side in an install with several sites, and with one. */
-const SEVERAL_LINE = 'return createCera({ sites: [site], Client: NoAdmin }).site(site.key);';
-const PUBLIC_SEVERAL = `  // Several sites: made as cera/server.tsx's Cera is, from a list of sites (here only this one).\n  ${SEVERAL_LINE}`;
+const SEVERAL_LINE = 'return createSite(site);';
+const PUBLIC_SEVERAL = `  // Several sites: by the site's key, as cera/server.tsx's Cera lists them, so its pages are cached (and dropped on publishing) under it.\n  ${SEVERAL_LINE}`;
 // The comment above it is the template's; an install moved by hand (the README's upgrade notes) may have only the line.
-const PUBLIC_ONE = /^(?:[ \t]*\/\/ One site:[^\n]*\n)?[ \t]*return createCera\(\{ contentTypes: site\.contentTypes, views: site\.views, Client: NoAdmin \}\);$/m;
+const PUBLIC_ONE = /^(?:[ \t]*\/\/ One site:[^\n]*\n)?[ \t]*return createSite\(\{ contentTypes: site\.contentTypes, views: site\.views \}\);$/m;
+
+/**
+ * cera/public.tsx as Cera wrote it before createSite (Cera 0.8 and earlier):
+ * each site's public side was a createCera given a `Client` it never drew,
+ * which brought the admin's screens to every page. Its parts, so add-site
+ * can move it to createSite.
+ */
+const BEFORE = {
+  import: "import { createCera, type Cera, type CeraSite } from '@lateraltranslucence/cera/next';",
+  noAdmin: /^(?:\/\/ The admin's screens are cera\/server\.tsx's; this Cera draws none\.\n)?const NoAdmin = \(\) => null;\n\n/m,
+  signature: /^(?:\/\*\*[^\n]*\*\/\n)?export function publicSite\(site: CeraSite\): Cera \{$/m,
+  one: /^(?:[ \t]*\/\/ One site:[^\n]*\n)?[ \t]*return createCera\(\{ contentTypes: site\.contentTypes, views: site\.views, Client: NoAdmin \}\);$/m,
+  several: /^(?:[ \t]*\/\/ Several sites:[^\n]*\n)?[ \t]*return createCera\(\{ sites: \[site\], Client: NoAdmin \}\)\.site\(site\.key\);$/m,
+  // Its header, which says the `Client` it's given is never drawn.
+  header: /^\/\*\*\n \* A site's public side:[\s\S]*?the `Client` this one is given is never drawn\.[\s\S]*?\*\/\n/m,
+};
+
+const PUBLIC_HEADER = `/**
+ * A site's public side: its pages, menus, links and preview banner, with no
+ * admin. Each site's site.tsx makes its own with publicSite, and its layout,
+ * page and views import that, never cera/server.tsx.
+ *
+ * Why: Next sends the browser every client component a route's server
+ * modules import, drawn or not. cera/server.tsx hands createCera each site's
+ * admin (admin-client.tsx, which brings the page editor: over half a
+ * megabyte), and createCera brings the admin's screens, so a page that
+ * imported it would send its visitors the admin, and with several sites
+ * every site's admin and views. A dynamic import() doesn't help: Next
+ * counts those too. createSite (cera/next/site) imports none of the admin,
+ * and a site's files take the rest of what they use from Cera there too
+ * (defineSite, NavMenu, Panels), not from cera/next, which has createCera.
+ *
+ * It reads the same rows, under the same cache keys and tags, as
+ * cera/server.tsx's Cera, so publishing in the admin drops the pages kept
+ * here. Signing in, the admin's screens and actions, and Cera's route
+ * handlers stay with cera/server.tsx. If cera/server.tsx gives createCera
+ * options that change what a page shows or where it posts (\`publicClient\`,
+ * \`apiPath\`), give them here too, in createSite's second argument.
+ */
+`;
+const PUBLIC_IMPORT = "import { createSite, type PublicSite, type SiteDefinition } from '@lateraltranslucence/cera/next/site';";
+const PUBLIC_SIGNATURE = `/** The site's SitePage, siteMetadata, staticParams, loadMenu, href, PreviewBanner and the rest: what \`cera.site(key)\` gives in cera/server.tsx, without the admin. */
+export function publicSite(site: SiteDefinition): PublicSite {`;
 
 /**
  * cera/public.tsx, for an install with several sites: what each site's
@@ -244,33 +287,9 @@ const PUBLIC_ONE = /^(?:[ \t]*\/\/ One site:[^\n]*\n)?[ \t]*return createCera\(\
  */
 export function publicFile(): string {
   return `import 'server-only';
-/**
- * A site's public side: its pages, menus, links and preview banner, from a
- * Cera that knows only that site and has no admin. Each site's site.tsx
- * makes its own with publicSite, and its layout, page and views import that,
- * never cera/server.tsx.
- *
- * Why: Next sends the browser every client component a route's server
- * modules import, drawn or not. cera/server.tsx hands createCera each site's
- * admin (admin-client.tsx, which brings the page editor: over half a
- * megabyte), so a page that imported it would send its visitors every site's
- * admin, and with several sites every site's views. A dynamic import()
- * doesn't help: Next counts those too.
- *
- * This Cera reads the same rows, under the same cache keys and tags, as
- * cera/server.tsx's, so publishing in the admin drops the pages kept here.
- * Signing in, the admin's screens and actions, and Cera's route handlers
- * stay with cera/server.tsx; the \`Client\` this one is given is never drawn.
- * If cera/server.tsx gives createCera options that change what a page shows
- * or where it posts (\`publicClient\`, \`apiPath\`), give them here too.
- */
-import { createCera, type Cera, type CeraSite } from '@lateraltranslucence/cera/next';
+${PUBLIC_HEADER}${PUBLIC_IMPORT}
 
-// The admin's screens are cera/server.tsx's; this Cera draws none.
-const NoAdmin = () => null;
-
-/** The site's SitePage, siteMetadata, staticParams, loadMenu, href, PreviewBanner and the rest: what \`cera.site(key)\` gives in cera/server.tsx. */
-export function publicSite(site: CeraSite): Cera {
+${PUBLIC_SIGNATURE}
 ${PUBLIC_SEVERAL}
 }
 `;
@@ -278,25 +297,36 @@ ${PUBLIC_SEVERAL}
 
 /**
  * cera/public.tsx for several sites. With one, a site's public side is made
- * as cera/server.tsx's Cera is then, without `sites`; once wireSite lists
- * the sites there, it has to be made from a list too. The two keep their
+ * as cera/server.tsx's Cera is then, without the site's key; once wireSite
+ * lists the sites there, it has to be made with it. The two keep their
  * pages under different cache keys, so one made the other way would never
- * see what the admin publishes. Null source: the file isn't there.
+ * see what the admin publishes. One from before createSite (a createCera
+ * given a `Client` it never draws) moves to createSite on the way. Null
+ * source: the file isn't there.
  */
 export function wirePublic(source: string | null): Wired {
   if (source === null) return { ok: true, source: publicFile() };
   if (source.includes(SEVERAL_LINE)) return { ok: true, source, already: true };
-  if (!PUBLIC_ONE.test(source)) {
-    return {
-      ok: false,
-      instructions: [
-        'cera/public.tsx doesn’t look the way Cera wrote it, so it wasn’t changed. With several sites, each site’s public side has to be made',
-        'as cera/server.tsx’s Cera now is, from a list of sites, or it won’t see what the admin publishes:',
-        `  ${SEVERAL_LINE}`,
-      ].join('\n'),
-    };
-  }
-  return { ok: true, source: source.replace(PUBLIC_ONE, PUBLIC_SEVERAL) };
+  if (PUBLIC_ONE.test(source)) return { ok: true, source: source.replace(PUBLIC_ONE, PUBLIC_SEVERAL) };
+  const byHand: Wired = {
+    ok: false,
+    instructions: [
+      'cera/public.tsx doesn’t look the way Cera wrote it, so it wasn’t changed. With several sites, each site’s public side has to be made',
+      'with its key, as cera/server.tsx’s Cera now lists the sites, or it won’t see what the admin publishes:',
+      `  ${PUBLIC_IMPORT}`,
+      `  ${SEVERAL_LINE}`,
+    ].join('\n'),
+  };
+  // From before createSite: each part as Cera wrote it, or it's left alone.
+  const line = BEFORE.one.test(source) ? BEFORE.one : BEFORE.several.test(source) ? BEFORE.several : null;
+  if (!line || !source.includes(BEFORE.import) || !BEFORE.noAdmin.test(source) || !BEFORE.signature.test(source)) return byHand;
+  const next = source
+    .replace(BEFORE.header, PUBLIC_HEADER)
+    .replace(BEFORE.import, PUBLIC_IMPORT)
+    .replace(BEFORE.noAdmin, '')
+    .replace(BEFORE.signature, PUBLIC_SIGNATURE)
+    .replace(line, PUBLIC_SEVERAL);
+  return { ok: true, source: next };
 }
 
 /** The line above `sites` in cera/server.tsx. */
