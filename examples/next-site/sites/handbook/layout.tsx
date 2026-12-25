@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { NavMenu } from '@lateraltranslucence/cera/next';
+import { NavMenu, type SiteParams } from '@lateraltranslucence/cera/next';
 import { cera } from '@/cera/server.tsx';
 // Cera's structural styles, then this site's own look. Import the site's
 // stylesheets here and nowhere else: one imported by a component would load
@@ -14,11 +14,12 @@ export const metadata = { title: { default: "Handbook", template: "%s · Handboo
 /**
  * The Handbook site's frame: its own header, menu (the menu with the ID
  * `main` in this site's admin) and styles. Requests reach it (by way of
- * app/sites/handbook/) through the proxy, by the site's domain or path prefix;
- * `href` gives links the right start for either.
+ * app/sites/handbook/[base]/) through the proxy, by the site's domain or path
+ * prefix; `params` says which, so `loadMenu` and `href` give links the
+ * right start for either.
  */
-export default async function HandbookLayout({ children }: { children: ReactNode }) {
-  const [menu, home] = await Promise.all([handbook.loadMenu('main'), handbook.href('/')]);
+export default async function HandbookLayout({ children, params }: { children: ReactNode; params: SiteParams }) {
+  const [menu, home] = await Promise.all([handbook.loadMenu('main', params), handbook.href('/', params)]);
   return (
     <div className="site-handbook">
       <handbook.PreviewBanner />
