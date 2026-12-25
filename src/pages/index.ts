@@ -11,6 +11,17 @@
  * with extendContentType (more fields, other settings), gives it a view of
  * its own in createCera's `views`, or copies its file into the site to own it.
  *
+ * The landing page comes with no panels: a site lists the ones it uses,
+ * Cera's from cera/panels/<name> and its own, with extendContentType:
+ *
+ *   import { landingPage as ceraLandingPage } from '@lateraltranslucence/cera/pages';
+ *   import { text } from '@lateraltranslucence/cera/panels/text';
+ *   import { accordion } from '@lateraltranslucence/cera/panels/accordion';
+ *   export const landingPage = extendContentType(ceraLandingPage, { panels: [text, accordion] });
+ *
+ * Each panel listed sends its client code to every page of the site (see
+ * cera/panels), so list only those the site uses.
+ *
  * These are the data's shape: a later Cera only adds to their fields, and
  * anything else ships with a migration.
  */

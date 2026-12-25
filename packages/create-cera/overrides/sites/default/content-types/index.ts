@@ -2,7 +2,8 @@
 import { formType } from '@lateraltranslucence/cera/forms';
 import { iconType } from '@lateraltranslucence/cera/icons';
 import { menuType } from '@lateraltranslucence/cera/menus';
-import { adminPage, landingPage, simplePage } from '@lateraltranslucence/cera/pages';
+import { adminPage, simplePage } from '@lateraltranslucence/cera/pages';
+import { landingPage } from './landing-page.ts';
 
 export { adminPage, formType, iconType, landingPage, menuType, simplePage };
 
@@ -13,10 +14,11 @@ export { adminPage, formType, iconType, landingPage, menuType, simplePage };
  * (defineContentType), and their views in ../components/.
  *
  * Landing pages, simple pages and admin pages are Cera's (cera/pages), with
- * Cera's views and Team screen. To add fields to one, extend it in a file of
- * your own and list that here instead:
+ * Cera's views and Team screen. Landing pages are extended in
+ * ./landing-page.ts with the panels the site offers. To add fields to
+ * another, extend it in a file of your own and list that here instead:
  *
- *   export const landingPage = extendContentType(ceraLandingPage, { boxes: { admin: { css: field.text() } } });
+ *   export const simplePage = extendContentType(ceraSimplePage, { boxes: { content: { subtitle: field.text() } } });
  *
  * Landing pages and simple pages both live at /[slug] (one address scope).
  * Forms show on them through the Form panel; icons through field.icon()

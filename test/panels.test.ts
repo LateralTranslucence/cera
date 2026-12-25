@@ -6,6 +6,8 @@ import { readPage, type StoredPage } from '../src/index.ts';
 import { Panels } from '../src/next/index.ts';
 import { corePanels } from '../src/panels/index.ts';
 import { landingPage } from '../examples/next-site/sites/default/content-types/landing-page.ts';
+import pkg from '../package.json' with { type: 'json' };
+import { loadedBy } from './support/graph.ts';
 
 function pageWith(panels: StoredPage['panels']): StoredPage {
   return { id: '00000000-0000-4000-8000-000000000001', contentType: 'landing_page', slug: 'gallery', title: 'Gallery', boxes: {}, panels };
@@ -25,6 +27,20 @@ test('every core panel is in the landing page, under cera/', () => {
     corePanels.map((panel) => panel.type),
   );
   for (const panel of corePanels) assert.match(panel.type, /^cera\/[a-z-]+$/);
+});
+
+test('each core panel has an entry of its own, which brings no other panel', async () => {
+  const entry = (pkg.exports as Record<string, unknown>)['./panels/*'];
+  assert.deepEqual(entry, { source: './src/panels/*.panel.ts', types: './dist/panels/*.panel.d.ts', default: './dist/panels/*.panel.js' });
+  const components = corePanels.map((panel) => `panels/${panel.component.toString().match(/import\(\s*['"]\.\/([^'"]+)['"]\s*\)/)![1]}`);
+  for (const [i, panel] of corePanels.entries()) {
+    const name = panel.type.slice('cera/'.length);
+    const exported = Object.values(await import(`@lateraltranslucence/cera/panels/${name}`));
+    assert.ok(exported.includes(panel), `@lateraltranslucence/cera/panels/${name} exports ${panel.type}`);
+    const loaded = loadedBy(`panels/${name}.panel.ts`);
+    assert.ok(loaded.includes(components[i]!), `${name}: ${loaded.join(', ')}`);
+    assert.deepEqual(components.filter((component, j) => j !== i && loaded.includes(component)), [], name);
+  }
 });
 
 test('the frame: anchor id, title, copy, and the background as color, image and overlay', async () => {
