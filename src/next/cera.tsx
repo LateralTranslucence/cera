@@ -14,7 +14,7 @@
  *   // app/(site)/[[...path]]/page.tsx: every page of the site
  *   export default cera.SitePage;
  *   export const generateMetadata = cera.siteMetadata;
- *   export const dynamic = 'force-dynamic';
+ *   export const generateStaticParams = cera.staticParams;
  *
  *   // app/admin/[[...path]]/page.tsx: every admin screen
  *   export default cera.Page;
@@ -25,6 +25,11 @@
  *
  * The site's layout shows menus with `cera.loadMenu('main')` (and NavMenu)
  * and the preview banner with `<cera.PreviewBanner />`.
+ *
+ * Published pages are rendered on their first visit and kept, until
+ * something is published (./cache.ts); draft-mode preview renders per
+ * request. Nothing on the way reads the request's headers or cookies outside
+ * preview, so a route file must not say `dynamic = 'force-dynamic'`.
  *
  * The Supabase clients and who is signed in come from the environment
  * (NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
@@ -43,12 +48,18 @@
  *     Client: CeraAdminClient,
  *   });
  *
- *   // app/sites/shop/[[...path]]/page.tsx
+ *   // app/sites/shop/[base]/[[...path]]/page.tsx
  *   const shop = cera.site('shop');
  *   export default shop.SitePage;
  *   export const generateMetadata = shop.siteMetadata;
+ *   export const generateStaticParams = shop.staticParams;
  *
- *   // app/sites/shop/layout.tsx: shop.loadMenu('main'), <shop.PreviewBanner />, links with shop.href('/')
+ *   // app/sites/shop/[base]/layout.tsx: shop.loadMenu('main', params), <shop.PreviewBanner />, links with shop.href('/', params)
+ *
+ * `[base]` is what the shop's links start with where it was asked for: the
+ * proxy puts it in the address (`_` on the shop's own domain, `shop` under
+ * its prefix), so its pages are kept apart for each and needn't read the
+ * host.
  *
  * The default site stays where one site's pages are (app/(site)/…), with
  * `cera.SitePage`. Each key is a site in the database (cera_sites).
@@ -69,7 +80,7 @@ import { adminPathOf, adminTitleOf, matchRoute, rootTypeOf, type AnyContentType 
 import type { PageIssue } from '../document.ts';
 import { approvalEmail, type ApprovalNotice } from '../approvals.ts';
 import { CERA_ROLES, roleAtLeast } from '../roles.ts';
-import { siteAddress, siteBase, withBase, type SiteInfo } from '../sites.ts';
+import { baseOfSegment, siteAddress, siteBase, withBase, type SiteInfo } from '../sites.ts';
 import { formType } from '../forms/form-type.ts';
 import { iconType } from '../icons/icon-type.ts';
 import { createIconLibrary, type IconLibrary } from '../icons/library.ts';
@@ -238,7 +249,15 @@ async function requestHost(): Promise<string | undefined> {
   }
 }
 
-type Params = { params: Promise<{ path?: string[] }>; searchParams?: Promise<Record<string, string | string[] | undefined>> };
+type Params = { params: Promise<{ base?: string; path?: string[] }>; searchParams?: Promise<Record<string, string | string[] | undefined>> };
+
+/**
+ * A layout's or page's params, as `loadMenu` and `href` take them: `base`
+ * is the route's `[base]` segment (app/sites/<key>/[base]/…), which the
+ * proxy fills in. Without it they read the request's host, which makes the
+ * page render per request.
+ */
+export type SiteParams = { base?: string } | Promise<{ base?: string }>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BUILT_IN = new Set(['login', 'account', 'users', 'settings', 'approvals', 'media', 'submissions']);
@@ -261,15 +280,35 @@ function createOne<const Types extends readonly AnyContentType[]>(options: CeraO
     if (!found) throw new Error(`createCera: the site "${network!.key}" isn't in the database. Add a row to cera_sites with that key (it can take a minute to show).`);
     return found;
   }
-  /** What the site's addresses start with on this host; in preview, a site with a domain is under its prefix here. */
-  const baseFor = async (preview: boolean) => siteBase(await network!.sites(), await siteInfo(), await requestHost(), { preview });
+  /**
+   * What the site's addresses start with on this host; in preview, a site
+   * with a domain is under its prefix here. The default site's start at the
+   * root on every host, so its pages don't ask for the host (which would
+   * make them render per request).
+   */
+  const baseFor = async (preview: boolean) => {
+    const info = await siteInfo();
+    return info.isDefault ? '' : siteBase(await network!.sites(), info, await requestHost(), { preview });
+  };
   const scope: SiteScope | undefined = network && {
     key: network.key,
     id: async () => (await siteInfo()).id,
     base: async () => baseFor(await inPreview()),
   };
   const siteId = async () => scope?.id();
-  const siteBaseNow = async () => (scope ? scope.base() : '');
+  /**
+   * What links start with: from the route's `[base]` segment when there is
+   * one (the proxy puts it in the address), else from the request's host. A
+   * segment that isn't a base is not found.
+   */
+  const baseIn = async (params?: SiteParams): Promise<string> => {
+    if (!scope) return '';
+    const segment = params && (await params).base;
+    if (segment === undefined) return scope.base();
+    const base = baseOfSegment(segment);
+    if (base === null) notFound();
+    return base;
+  };
   /**
    * The public site has nothing to show while its row isn't in the site list:
    * a row added outside the admin takes up to a minute to appear, and the
@@ -716,18 +755,55 @@ function createOne<const Types extends readonly AnyContentType[]>(options: CeraO
    */
   const loadPage = (path: readonly string[]) => pageAt(path.join('/'));
 
-  /** Every page of the site, at the addresses its type's `route` gives it: `app/(site)/[[...path]]/page.tsx` exports it. */
+  /**
+   * A site page's address within the site, and what its links start with,
+   * from the route's params. The default site's (and one site's) are at the
+   * root. Any other site's route is app/sites/<key>/[base]/[[...path]]: the
+   * proxy rewrote the address to /sites/<key>/<base>/<path>. A route file
+   * from before `[base]` (app/sites/<key>/[[...path]]) gets the base as the
+   * path's first segment instead, and still works.
+   */
+  async function placeOf(params: Params['params']): Promise<{ path: string[]; base: string }> {
+    const { base: segment, path = [] } = await params;
+    if (!network) return { path, base: '' };
+    await listedOrNotFound();
+    if ((await siteInfo()).isDefault) return { path, base: '' };
+    if (segment !== undefined) return { path, base: await baseIn({ base: segment }) };
+    const [first, ...rest] = path;
+    const base = baseOfSegment(first);
+    if (base === null) notFound();
+    return { path: rest, base };
+  }
+
+  /**
+   * Every page of the site, at the addresses its type's `route` gives it:
+   * `app/(site)/[[...path]]/page.tsx` exports it (another site's,
+   * `app/sites/<key>/[base]/[[...path]]/page.tsx`). It reads nothing from
+   * the request but draft mode, so a published page is rendered once and
+   * kept until something is published (see ./cache.ts).
+   */
   async function SitePage({ params }: Params) {
-    const loaded = await loadPage((await params).path ?? []);
+    const { path, base } = await placeOf(params);
+    const loaded = await loadPage(path);
     if (!loaded) notFound();
     const View = views.viewFor(loaded.type);
-    return <View page={loaded.page as never} contentType={views.typeOf(loaded.type)} loadContext={loadContext(loaded.draft)} />;
+    return <View page={loaded.page as never} contentType={views.typeOf(loaded.type)} loadContext={loadContext(loaded.draft, base)} />;
   }
 
   /** Each page's title, description, image and robots (the type's `seo`). */
   async function siteMetadata({ params }: Params) {
-    const loaded = await loadPage((await params).path ?? []);
+    const loaded = await loadPage((await placeOf(params)).path);
     return loaded ? pageMetadata(views.typeOf(loaded.type), loaded.page as never, { mediaUrl }) : {};
+  }
+
+  /**
+   * The site's routes' generateStaticParams: none ahead of time, so each page
+   * is rendered on its first visit and then kept (until something is
+   * published). Next needs one to keep pages whose address has a dynamic
+   * segment.
+   */
+  async function staticParams(): Promise<Array<{ base?: string; path?: string[] }>> {
+    return [];
   }
 
   /** Live menus go through the data cache with the pages, so publishing a menu or a page it links to refreshes them. */
@@ -740,29 +816,39 @@ function createOne<const Types extends readonly AnyContentType[]>(options: CeraO
     cached,
   );
 
+  /** One menu, by its ID and what links start with: once per request. */
+  const menuAt = cache(async (slug: string, base: string): Promise<MenuLink[]> => {
+    const { isEnabled: draft } = await draftMode();
+    const site = await siteId();
+    if (!draft) return liveMenu(site, base, slug);
+    const client = serviceClient();
+    return getMenu(client, menusType!, slug, { contentTypes, draft: true, version: await previewedVersion(), site, base, ...(icons && { icons: icons(client, true, site) }) });
+  });
+
   /**
    * The menu with this ID (the Menu ID in the admin) as links: live, or the
    * working copy in draft-mode preview (or the version History or an
    * approval asked to preview). Empty when there's no such menu.
+   *
+   * In a layout of a site other than the default one, pass the layout's
+   * `params`: its `[base]` says what links start with, so the page needn't
+   * ask for the host and can be kept (`loadMenu('main', params)`).
    */
-  const loadMenu = cache(async (slug: string): Promise<MenuLink[]> => {
+  async function loadMenu(slug: string, params?: SiteParams): Promise<MenuLink[]> {
     if (!menusType) throw new Error('createCera: loadMenu needs the Menu content type (menuType from @lateraltranslucence/cera/menus) in contentTypes.');
     await listedOrNotFound();
-    const { isEnabled: draft } = await draftMode();
-    const [site, base] = [await siteId(), await siteBaseNow()];
-    if (!draft) return liveMenu(site, base, slug);
-    const client = serviceClient();
-    return getMenu(client, menusType, slug, { contentTypes, draft: true, version: await previewedVersion(), site, base, ...(icons && { icons: icons(client, true, site) }) });
-  });
+    return menuAt(slug, await baseIn(params));
+  }
 
   /**
-   * An address on this site, as a link for this request: `/about` is
-   * `/shop/about` where the site is served under a prefix, and unchanged on
-   * its own domain. For links a layout writes itself (the logo's, say).
+   * An address on this site, as a link: `/about` is `/shop/about` where the
+   * site is served under a prefix, and unchanged on its own domain. For links
+   * a layout writes itself (the logo's, say). Pass the layout's `params`, as
+   * for loadMenu (`href('/', params)`).
    */
-  const href = async (path = '/'): Promise<string> => {
+  const href = async (path = '/', params?: SiteParams): Promise<string> => {
     await listedOrNotFound();
-    return withBase(await siteBaseNow(), path);
+    return withBase(await baseIn(params), path);
   };
 
   /** Says so in draft-mode preview, with a link out of it. Nothing otherwise. Styled by `.draft-banner`. */
@@ -787,6 +873,7 @@ function createOne<const Types extends readonly AnyContentType[]>(options: CeraO
     screens,
     SitePage,
     siteMetadata,
+    staticParams,
     loadPage,
     loadMenu,
     loadContext,

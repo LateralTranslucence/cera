@@ -12,8 +12,11 @@
  * by the request's domain, or by a path prefix (../sites.ts). A site other
  * than the default one is served from its own folder, `app/sites/<key>/`,
  * so `shop.example.com/about` and `example.com/shop/about` both show
- * `app/sites/shop/[[...path]]` with the path `about`. For that, the proxy
- * must see the sites' pages too:
+ * `app/sites/shop/[base]/[[...path]]` with the path `about`. `base` says
+ * what the site's links start with there: `_` on its own domain, `shop`
+ * under its prefix (sites.ts's baseSegment). The rewrite is
+ * `/sites/shop/_/about` or `/sites/shop/shop/about`, so each is cached on
+ * its own. For that, the proxy must see the sites' pages too:
  *
  *   export const config = { matcher: ['/admin/:path*', '/((?!api/|_next/|.*\\..*).*)'] };
  *
@@ -22,7 +25,7 @@
  */
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
-import { matchSite, type SiteInfo } from '../sites.ts';
+import { baseSegment, matchSite, type SiteInfo } from '../sites.ts';
 import { listSites } from '../supabase/sites.ts';
 import { serviceClientFromEnv } from './env.ts';
 
@@ -108,7 +111,8 @@ export function createCeraProxy(options: CeraProxyOptions = {}) {
     const match = matchSite(list, request.headers.get('x-forwarded-host') ?? request.headers.get('host') ?? request.nextUrl.host, pathname, { preview });
     if (!match || match.site.isDefault) return NextResponse.next({ request });
     if (match.redirect) return NextResponse.redirect(`${match.redirect}${request.nextUrl.search}`, 308);
-    return NextResponse.rewrite(to(`/sites/${match.site.key}${match.path === '/' ? '' : match.path}`), { request });
+    // The base goes in the address too, so the site's pages know what their links start with without reading the host (and can be cached).
+    return NextResponse.rewrite(to(`/sites/${match.site.key}/${baseSegment(match.base)}${match.path === '/' ? '' : match.path}`), { request });
   };
 }
 

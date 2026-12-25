@@ -1,21 +1,27 @@
 /**
  * `@lateraltranslucence/cera/next/cache` — caching live page reads.
  *
- * Pages still render per request (draft mode needs the request), but the
- * database reads behind the live site go through Next's data cache, tagged
- * `cera:pages`:
+ * The database reads behind the live site go through Next's data cache,
+ * tagged `cera:pages`:
  *
  *   const getLive = cacheLive('published-page', (slug: string) => getPublishedPage(publicClient(), contentType, slug));
  *
+ * Next gives a page rendered from the cache the tags of the reads it made,
+ * so a published page is kept whole (static, rendered on its first visit)
+ * and dropped with its data. Draft-mode preview skips that cache and renders
+ * per request.
+ *
  * After a publish or unpublish, call `pagesChanged()` from the Server Action
- * that did it: the next request reads fresh data (Next's `updateTag`, built
- * for read-your-own-writes). A site's pages are invalidated together, because
- * a change to one page can show on others (Featured Post, Posts). With
- * several sites, each has its own tag as well (`cera:pages:<key>`), so
- * publishing on one leaves the others' caches alone.
+ * that did it: the tag expires at once (Next's `updateTag`, built for
+ * read-your-own-writes), and with it the kept pages that read through it, so
+ * the next request renders them fresh. A site's pages are invalidated
+ * together, because a change to one page can show on others (Featured Post,
+ * Posts, menus). With several sites, each has its own tag as well
+ * (`cera:pages:<key>`), so publishing on one leaves the others' caches alone.
  *
  * Changes made outside the admin (a seed script, SQL) show within
- * `revalidate` seconds, 300 by default.
+ * `revalidate` seconds, 300 by default (60 for a site of several, whose
+ * pages also read the site list).
  *
  * Only cache reads that are the same for every visitor: never the draft
  * preview, never anything read with the user's session.
@@ -83,7 +89,7 @@ export interface SiteScope {
   key: string;
   /** The site's id. */
   id: () => Promise<string>;
-  /** What its addresses start with for this request: '' or '/shop'. */
+  /** What its addresses start with for this request: '' or '/shop'. A page that knows its base (from its route's params) passes it to the load context instead. */
   base: () => Promise<string>;
 }
 
@@ -111,15 +117,18 @@ export interface LoadContextsOptions {
  *
  *   export const loadContextFor = createLoadContexts({ contentTypes, publicClient, serviceClient, icons: iconLibrary });
  *   <Panels … loadContext={loadContextFor(draft)} />
+ *
+ * `base` is what the site's links start with on this page ('' or '/shop'),
+ * when the page knows it; without it, the site's `base()` asks the request.
  */
-export function createLoadContexts(options: LoadContextsOptions): (draft: boolean) => Pick<LoadContext, 'pages' | 'forms' | 'icons' | 'search' | 'draft'> {
+export function createLoadContexts(options: LoadContextsOptions): (draft: boolean, base?: string) => Pick<LoadContext, 'pages' | 'forms' | 'icons' | 'search' | 'draft'> {
   const { contentTypes, publicClient, serviceClient } = options;
   const scope = options.site;
   const cached = { site: scope?.key };
   const formEndpoint = options.endpoints?.forms ?? DEFAULT_FORM_ENDPOINT;
   const searchEndpoint = options.endpoints?.search ?? DEFAULT_SEARCH_ENDPOINT;
   /** The site's id and link prefix, which the cached reads take as arguments (they can't read the request themselves). */
-  const where = async (): Promise<[site: string | undefined, base: string]> => (scope ? [await scope.id(), await scope.base()] : [undefined, '']);
+  const where = async (base: string | undefined): Promise<[site: string | undefined, base: string]> => (scope ? [await scope.id(), base ?? (await scope.base())] : [undefined, base ?? '']);
 
   const linkedPages = cacheLive('linked-pages', (site: string | undefined, base: string, ids: string[]) => createPageResolver(publicClient(), contentTypes, { draft: false, site, base }).byIds(ids), cached);
   const form = cacheLive('form', (site: string | undefined, id: string) => getLiveForm(publicClient(), id, { site }), cached);
@@ -138,32 +147,37 @@ export function createLoadContexts(options: LoadContextsOptions): (draft: boolea
     cached,
   );
 
-  const live: Pick<LoadContext, 'pages' | 'forms' | 'icons' | 'search' | 'draft'> = {
-    pages: { byIds: async (ids) => linkedPages(...(await where()), [...ids]) },
-    forms: { byId: async (id) => form((await where())[0], id), endpoint: formEndpoint },
+  const liveAt = (at: string | undefined): Pick<LoadContext, 'pages' | 'forms' | 'icons' | 'search' | 'draft'> => ({
+    pages: { byIds: async (ids) => linkedPages(...(await where(at)), [...ids]) },
+    forms: { byId: async (id) => form((await where(at))[0], id), endpoint: formEndpoint },
     ...(options.icons && {
       icons: {
         async byValues(values: readonly string[]) {
           const sorted = [...new Set(values)].sort();
-          return new Map((await glyphs((await where())[0], sorted)).map((glyph) => [glyph.value, glyph]));
+          return new Map((await glyphs((await where(at))[0], sorted)).map((glyph) => [glyph.value, glyph]));
         },
       },
     }),
     search: {
       endpoint: searchEndpoint,
-      describe: async (settings) => searchForm(...(await where()), JSON.stringify(settings)),
-      run: async (settings, query) => searchResults(...(await where()), JSON.stringify(settings), JSON.stringify(query)),
+      describe: async (settings) => searchForm(...(await where(at)), JSON.stringify(settings)),
+      run: async (settings, query) => searchResults(...(await where(at)), JSON.stringify(settings), JSON.stringify(query)),
     },
     draft: false,
-  };
+  });
+  // One live context per base: a site has at most a few ('' on its domain, its prefix elsewhere).
+  const live = new Map<string | undefined, ReturnType<typeof liveAt>>();
 
-  return (draft) => {
-    if (!draft) return live;
+  return (draft, at) => {
+    if (!draft) {
+      if (!live.has(at)) live.set(at, liveAt(at));
+      return live.get(at)!;
+    }
     const client = serviceClient();
     // Made on first use: which site this is takes a read.
     let made: Promise<{ pages: LoadContext['pages']; forms: NonNullable<LoadContext['forms']>; icons?: IconLibrary; search: NonNullable<LoadContext['search']> }> | undefined;
     const resolvers = () =>
-      (made ??= where().then(([site, base]) => ({
+      (made ??= where(at).then(([site, base]) => ({
         pages: createPageResolver(client, contentTypes, { draft, site, base }),
         forms: createFormResolver(client, { draft, site, endpoint: formEndpoint }),
         ...(options.icons && { icons: options.icons(client, true, site) }),

@@ -5,7 +5,7 @@ import { NextRequest } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createCera, createSearchHandler, defineSite, type CeraNetworkOptions } from '../src/next/index.ts';
 import { createCeraProxy } from '../src/next/proxy.ts';
-import { matchSite, siteBase, withBase, type SiteInfo } from '../src/sites.ts';
+import { baseOfSegment, baseSegment, matchSite, siteBase, withBase, type SiteInfo } from '../src/sites.ts';
 import { createPageResolver, getMenu, listSites, savePage } from '../src/supabase/index.ts';
 import type { StoredPage } from '../src/index.ts';
 import { menuType } from '../src/menus/menu-type.ts';
@@ -72,6 +72,16 @@ test('links get the prefix the site is served under on this host', () => {
   assert.equal(withBase('/shop', ''), '');
 });
 
+test('the base travels as one segment of the rewritten address', () => {
+  assert.equal(baseSegment(''), '_');
+  assert.equal(baseSegment('/shop'), 'shop');
+  assert.equal(baseOfSegment('_'), '');
+  assert.equal(baseOfSegment('shop'), '/shop');
+  assert.equal(baseOfSegment('my-shop2'), '/my-shop2');
+  // Only what a prefix can be.
+  for (const segment of [undefined, '', 'Shop', 'a/b', '..', '-shop', 'shop_']) assert.equal(baseOfSegment(segment), null, String(segment));
+});
+
 test('the proxy sends a request to its site’s folder', async () => {
   let reads = 0;
   const proxy = createCeraProxy({
@@ -85,11 +95,17 @@ test('the proxy sends a request to its site’s folder', async () => {
     return { rewrite: response.headers.get('x-middleware-rewrite'), next: response.headers.get('x-middleware-next'), location: response.headers.get('location'), status: response.status };
   };
 
-  assert.equal((await ask('https://example.com/shop/hats?color=red')).rewrite, 'https://example.com/sites/shop/hats?color=red');
-  assert.equal((await ask('https://example.com/shop')).rewrite, 'https://example.com/sites/shop');
-  assert.equal((await ask('https://blog.example.com/2026/hello')).rewrite, 'https://blog.example.com/sites/blog/2026/hello');
+  // After the site's key, what its links start with there: its prefix, or _ on its own domain.
+  assert.equal((await ask('https://example.com/shop/hats?color=red')).rewrite, 'https://example.com/sites/shop/shop/hats?color=red');
+  assert.equal((await ask('https://example.com/shop')).rewrite, 'https://example.com/sites/shop/shop');
+  assert.equal((await ask('https://blog.example.com/2026/hello')).rewrite, 'https://blog.example.com/sites/blog/_/2026/hello');
+  // On a host that is no site's, a site with a domain is under its prefix (or key).
+  assert.equal((await ask('http://localhost:3000/help/start')).rewrite, 'http://localhost:3000/sites/docs/help/start');
+  assert.equal((await ask('http://localhost:3000/blog')).rewrite, 'http://localhost:3000/sites/blog/blog');
+  // In draft-mode preview, on another site's domain too.
+  assert.equal((await ask('https://example.com/blog/2026', { cookie: '__prerender_bypass=x' })).rewrite, 'https://example.com/sites/blog/blog/2026');
   // Behind a host that forwards the visitor's.
-  assert.equal((await ask('http://internal:3000/', { 'x-forwarded-host': 'blog.example.com' })).rewrite, 'http://internal:3000/sites/blog');
+  assert.equal((await ask('http://internal:3000/', { 'x-forwarded-host': 'blog.example.com' })).rewrite, 'http://internal:3000/sites/blog/_');
   // The default site's pages are where they always were.
   assert.deepEqual(await ask('https://example.com/about'), { rewrite: null, next: '1', location: null, status: 200 });
   // A site with a domain, asked for under its prefix.
@@ -122,10 +138,10 @@ test('the proxy leaves a one-site install alone, and serves on when the sites ca
   const warn = console.warn;
   console.warn = () => {};
   try {
-    assert.equal((await flaky(new NextRequest('https://blog.example.com/'))).headers.get('x-middleware-rewrite'), 'https://blog.example.com/sites/blog');
+    assert.equal((await flaky(new NextRequest('https://blog.example.com/'))).headers.get('x-middleware-rewrite'), 'https://blog.example.com/sites/blog/_');
     fail = true;
     // The last sites known still route.
-    assert.equal((await flaky(new NextRequest('https://blog.example.com/'))).headers.get('x-middleware-rewrite'), 'https://blog.example.com/sites/blog');
+    assert.equal((await flaky(new NextRequest('https://blog.example.com/'))).headers.get('x-middleware-rewrite'), 'https://blog.example.com/sites/blog/_');
     assert.equal(reads, 2);
     const never = createCeraProxy({ sites: async () => Promise.reject(new Error('database away')) });
     assert.equal((await never(new NextRequest('https://blog.example.com/'))).headers.get('x-middleware-next'), '1');
@@ -245,6 +261,12 @@ test('createCera with several sites: each by its key, with its own content types
   assert.equal(await cera.site('shop').href('/hats'), '/shop/hats');
   assert.equal(await cera.site('shop').href(), '/shop');
   assert.equal(await cera.href('/about'), '/about');
+  // A layout's params say where it is, with no host to read: on the site's own domain, or under a prefix.
+  assert.equal(await cera.site('shop').href('/hats', Promise.resolve({ base: '_' })), '/hats');
+  assert.equal(await cera.site('shop').href('/', { base: 'shop' }), '/shop');
+  assert.equal(await cera.site('shop').href('/hats', Promise.resolve({ base: 'shop' })), '/shop/hats');
+  const notFound = (error: unknown) => /^NEXT_HTTP_ERROR_FALLBACK;404$/.test((error as { digest?: string }).digest ?? '');
+  await assert.rejects(cera.site('shop').href('/', { base: '../x' }), notFound);
 
   const at = (path: string[]) => ({ params: Promise.resolve({ path }) });
   const get = (path: string[]) => cera.routes.GET(new Request(`https://example.com/api/cera/${path.join('/')}`), at(path));
@@ -255,6 +277,23 @@ test('createCera with several sites: each by its key, with its own content types
   assert.equal((await get(['sites', 'shop'])).status, 404);
   assert.equal((await get(['sites'])).status, 404);
   assert.equal((await cera.routes.POST(new Request('https://example.com/api/cera/sites/shop/search', { method: 'POST' }), at(['sites', 'shop', 'search']))).status, 405);
+});
+
+test('a site’s pages know where they are from the route’s params', async () => {
+  const cera = network();
+  const shop = cera.site('shop');
+  const notFound = (error: unknown) => /^NEXT_HTTP_ERROR_FALLBACK;404$/.test((error as { digest?: string }).digest ?? '');
+  // Nothing is routed at three segments, so nothing is read: the base was taken off first.
+  assert.deepEqual(await shop.siteMetadata({ params: Promise.resolve({ base: '_', path: ['a', 'b', 'c'] }) }), {});
+  assert.deepEqual(await shop.siteMetadata({ params: Promise.resolve({ base: 'shop', path: ['a', 'b', 'c'] }) }), {});
+  // A route file from before [base]: the proxy's segment comes first in the path.
+  assert.deepEqual(await shop.siteMetadata({ params: Promise.resolve({ path: ['_', 'a', 'b', 'c'] }) }), {});
+  // Only an address the proxy could have made.
+  await assert.rejects(shop.siteMetadata({ params: Promise.resolve({ base: 'Shop', path: [] }) }), notFound);
+  await assert.rejects(shop.SitePage({ params: Promise.resolve({ path: [] }) }), notFound);
+  // The default site's pages are at the root on every host, and the whole path is the address.
+  assert.deepEqual(await cera.siteMetadata({ params: Promise.resolve({ path: ['_', 'b', 'c'] }) }), {});
+  assert.deepEqual(await cera.staticParams(), []);
 });
 
 test('a site whose row isn’t in the site list yet is not found, not an error', async () => {
