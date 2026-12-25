@@ -24,6 +24,15 @@ test('createSite’s entry loads none of the admin', () => {
   assert.ok(loaded.includes('next/public-site.tsx') && loaded.includes('pages/views.tsx') && loaded.includes('supabase/index.ts'), loaded.join(', '));
 });
 
+test('createSite’s entry brings no core panel: a site’s content types list the ones its pages get', () => {
+  const loaded = loadedBy('next/site.ts');
+  // Not a definition (they import their components) and not a component.
+  assert.deepEqual(loaded.filter((file) => /^panels\/(?:.*\.panel\.ts|index\.ts)$/.test(file)), []);
+  assert.deepEqual(clientModules(loaded).filter((file) => file.startsWith('panels/')), []);
+  // The parts Cera's views draw with are kept.
+  assert.ok(loaded.includes('panels/Html.tsx') && loaded.includes('panels/CtaLinks.tsx'), loaded.join(', '));
+});
+
 test('createSite has an entry of its own in the package', () => {
   const entry = (pkg.exports as Record<string, unknown>)['./next/site'];
   assert.deepEqual(entry, { source: './src/next/site.ts', types: './dist/next/site.d.ts', default: './dist/next/site.js' });

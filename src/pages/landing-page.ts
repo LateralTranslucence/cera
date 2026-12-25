@@ -3,9 +3,19 @@
 // (class-landing-page.php), without that site's own settings (a page type,
 // a schema type picker, a CSS class, per-page breadcrumbs): a site adds
 // fields like those with extendContentType.
+//
+// It lists no panels: a site gives it the ones it uses, Cera's (each from
+// its own entry, cera/panels/<name>) and its own:
+//
+//   export const landingPage = extendContentType(ceraLandingPage, { panels: [text, textMedia, accordion, pricingTable] });
+//
+// Next sends a route's visitors the client code of every panel the route's
+// server modules import, rendered or not, and the site's pages import its
+// content types. With every core panel here, each visitor of every site got
+// all of them, even a site that doesn't use landing pages (Cera's public
+// side imports this file for its view).
 import { defineContentType } from '../content-type.ts';
 import { field } from '../fields.ts';
-import { corePanels } from '../panels/index.ts';
 import { plainText } from '../text.ts';
 
 export const landingPage = defineContentType({
@@ -31,9 +41,6 @@ export const landingPage = defineContentType({
       noindex: field.toggle({ label: 'NoIndex' }),
     },
   },
-
-  // Every core panel (cera/…). A site's own panels go here too, under their own names (extendContentType's `panels`).
-  panels: corePanels,
 
   // Admin settings sit with title and slug; the hero renders like a panel, so it sits with them.
   // The admin's Pages: /admin/pages, first in the sidebar.

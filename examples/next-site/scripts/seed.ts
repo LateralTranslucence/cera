@@ -21,11 +21,15 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
-import type { StoredPage } from '@lateraltranslucence/cera';
+import { extendContentType, type StoredPage } from '@lateraltranslucence/cera';
 import { getPageForEditing, putCeraMember, savePage } from '@lateraltranslucence/cera/supabase';
 import { menuType } from '@lateraltranslucence/cera/menus';
-import { landingPage as handbookLandingPage } from '@lateraltranslucence/cera/pages';
+import { landingPage as ceraLandingPage } from '@lateraltranslucence/cera/pages';
+import { text } from '@lateraltranslucence/cera/panels/text';
 import { landingPage } from '../sites/default/content-types/index.ts';
+
+/** The Handbook's landing pages, with the panel its pages here use (a new site's folder may not be there to import). */
+const handbookLandingPage = extendContentType(ceraLandingPage, { panels: [text] });
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const secret = process.env.SUPABASE_SECRET_KEY;

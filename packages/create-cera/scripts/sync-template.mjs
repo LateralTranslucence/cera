@@ -13,11 +13,12 @@ const repo = join(here, '..', '..');
 const example = join(repo, 'examples', 'next-site');
 const template = join(here, 'template');
 
-// The example is the Developers Only site; a new site starts with Cera's own page types instead of its extensions of them.
-const LEFT_OUT = new Set(['README.md', 'package.json', 'scripts/import-developers-only.ts', 'sites/default/content-types/landing-page.ts', 'sites/default/components/LandingPageView.tsx']);
+// The example is the Developers Only site; a new site starts with Cera's own page types instead of its extensions of them
+// (its landing page only given the core panels, in overrides/).
+const LEFT_OUT = new Set(['README.md', 'package.json', 'scripts/import-developers-only.ts', 'sites/default/components/LandingPageView.tsx']);
 /** Files a new site gets instead of the example's (packages/create-cera/overrides). */
 const overrides = join(here, 'overrides');
-const OVERRIDDEN = ['cera/server.tsx', 'cera/public.tsx', 'cera/colors.ts', 'sites/default/site.tsx', 'sites/default/content-types/index.ts'];
+const OVERRIDDEN = ['cera/server.tsx', 'cera/public.tsx', 'cera/colors.ts', 'sites/default/site.tsx', 'sites/default/content-types/index.ts', 'sites/default/content-types/landing-page.ts'];
 
 rmSync(template, { recursive: true, force: true });
 
