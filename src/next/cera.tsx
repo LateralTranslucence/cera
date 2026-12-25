@@ -3,18 +3,22 @@
  * handlers, from one call. A site keeps a few short files in `app/` and its
  * settings in `cera/`:
  *
- *   // cera/server.tsx
+ *   // cera/server.tsx: the admin and Cera's handlers
  *   import 'server-only';
  *   export const cera = createCera({ contentTypes, views, Client: CeraAdminClient, mail: smtpMail() });
+ *
+ *   // cera/public.tsx (or the site's site.tsx): the site's pages, from a Cera with no admin
+ *   import 'server-only';
+ *   export const site = createCera({ contentTypes, views, Client: () => null });
  *
  *   // cera/actions.ts: the admin's one server action
  *   'use server';
  *   export async function ceraAction(name, ...args) { return cera.runAction(name, args); }
  *
  *   // app/(site)/[[...path]]/page.tsx: every page of the site
- *   export default cera.SitePage;
- *   export const generateMetadata = cera.siteMetadata;
- *   export const generateStaticParams = cera.staticParams;
+ *   export default site.SitePage;
+ *   export const generateMetadata = site.siteMetadata;
+ *   export const generateStaticParams = site.staticParams;
  *
  *   // app/admin/[[...path]]/page.tsx: every admin screen
  *   export default cera.Page;
@@ -23,8 +27,18 @@
  *   // app/api/cera/[...path]/route.ts: forms, search, preview, cleanup, the CSV export, signing out
  *   export const { GET, POST } = cera.routes;
  *
- * The site's layout shows menus with `cera.loadMenu('main')` (and NavMenu)
- * and the preview banner with `<cera.PreviewBanner />`.
+ * The site's layout shows menus with `site.loadMenu('main')` (and NavMenu)
+ * and the preview banner with `<site.PreviewBanner />`.
+ *
+ * The site's layout, page and views import `site`, never `cera`'s module:
+ * Next sends the browser every client component a route's server modules
+ * import, drawn or not, and `cera` is given the admin's `Client`
+ * (AdminClient, with the page editor: over half a megabyte). A dynamic
+ * `import()` of it doesn't help; Next counts those too. The two read the
+ * same rows under the same cache keys and tags, so publishing in the admin
+ * drops what `site` kept. Give `site` the options of `cera`'s that change
+ * what a page shows or where it posts (`views`, `icons`, `publicClient`,
+ * `apiPath`); its `Client` is never drawn.
  *
  * Published pages are rendered on their first visit and kept, until
  * something is published (./cache.ts); draft-mode preview renders per
@@ -42,19 +56,35 @@
  * CSS). The proxy (./proxy) sends each request to its site's folder, by the
  * request's domain or path prefix (../sites.ts):
  *
- *   // cera/server.tsx
+ *   // sites/shop/site.tsx: the shop, and its pages from a Cera that knows only the shop
+ *   export const shopSite = defineSite({ key: 'shop', contentTypes: shopTypes });
+ *   export const shop = createCera({ sites: [shopSite], Client: () => null }).site('shop');
+ *
+ *   // cera/server.tsx: every site, each with its admin's browser side
  *   export const cera = createCera({
- *     sites: [defineSite({ key: 'default', contentTypes, views }), defineSite({ key: 'shop', contentTypes: shopTypes })],
+ *     sites: [defaultSite, { ...shopSite, Client: ShopAdminClient }],
  *     Client: CeraAdminClient,
  *   });
  *
  *   // app/sites/shop/[base]/[[...path]]/page.tsx
- *   const shop = cera.site('shop');
+ *   import { shop } from '@/sites/shop/site.tsx';
  *   export default shop.SitePage;
  *   export const generateMetadata = shop.siteMetadata;
  *   export const generateStaticParams = shop.staticParams;
  *
  *   // app/sites/shop/[base]/layout.tsx: shop.loadMenu('main', params), <shop.PreviewBanner />, links with shop.href('/', params)
+ *
+ * Each site's pages import their own handle, never cera/server.tsx's
+ * `cera.site('shop')`: that module lists every site's `Client` and every
+ * site's views, so the shop's visitors would get all of them (above). A
+ * site's handle depends only on the database's site list and the data
+ * cache, not on the other sites, so a Cera of one site serves its pages as
+ * the full one would. Make it the way cera/server.tsx's Cera is made: with
+ * `sites` once that lists the sites (pages are then cached under the site's
+ * key), without while there is one. Made the other way, the two would keep
+ * pages apart, and publishing wouldn't drop the site's. And a site's
+ * `Client` is added where cera/server.tsx lists it, not in its defineSite:
+ * the site's pages import that file.
  *
  * `[base]` is what the shop's links start with where it was asked for: the
  * proxy puts it in the address (`_` on the shop's own domain, `shop` under
@@ -62,7 +92,8 @@
  * host.
  *
  * The default site stays where one site's pages are (app/(site)/…), with
- * `cera.SitePage`. Each key is a site in the database (cera_sites).
+ * its own handle made the same way (`.site('default')`). Each key is a site
+ * in the database (cera_sites).
  *
  * The admin stays one set of files (app/admin/[[...path]]/page.tsx and the
  * one server action). Each site's screens are under its key
@@ -70,7 +101,7 @@
  * site they have a role on, the sidebar switches between their sites, and
  * network admins get /admin/network for sites' names, addresses and the
  * network admins. A site whose content types differ from the others' needs
- * its own browser wrapper (defineSite's `Client`).
+ * its own browser wrapper (its `Client`, given in cera/server.tsx).
  */
 import { cache, type ComponentType, type ReactNode } from 'react';
 import { draftMode, headers } from 'next/headers';
@@ -188,7 +219,10 @@ export interface CeraSite<Types extends readonly AnyContentType[] = readonly Any
    * This site's browser wrapper around AdminClient, with this site's content
    * types (the browser needs them, and they can't be passed from the
    * server). Default: createCera's `Client`, which fits when every site has
-   * the same content types.
+   * the same content types. Add it where the admin's createCera lists the
+   * site (`{ ...shopSite, Client: ShopAdminClient }`), not in the site's own
+   * defineSite: the site's pages import that, and Next would send its
+   * visitors the admin.
    */
   Client?: ComponentType<AdminScreenProps>;
 }
@@ -891,7 +925,11 @@ export type Cera<Types extends readonly AnyContentType[] = readonly AnyContentTy
 
 /** What createCera returns for several: the default site's (as for one site), and each site's by key. */
 export type CeraNetwork = Cera & {
-  /** One site's pages, menus, link prefix and the rest, by its key. */
+  /**
+   * One site's pages, menus, link prefix and the rest, by its key. A site's
+   * own pages use a handle from a Cera that knows only that site instead,
+   * so they don't import this one's admin (see createCera).
+   */
   site: (key: string) => Cera;
   /** The keys of the sites defined in code. */
   siteKeys: string[];
