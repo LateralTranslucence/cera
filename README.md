@@ -29,7 +29,7 @@ Inside this repository, the package's own imports resolve to `src/` through the 
 
 ## Adding a content type
 
-Cera brings landing pages, simple pages and admin pages (`@lateraltranslucence/cera/pages`), with their views and the Team screen; `extendContentType` adds fields to one. A site is one folder, `sites/<key>/` (the first site's is `sites/default/`), and its own content types live in its `content-types/`, one file each. A new one needs:
+Cera brings landing pages, simple pages and admin pages (`@lateraltranslucence/cera/pages`), with their views and the Team screen; `extendContentType` adds fields to one, and gives landing pages the panels the site uses (see "A site lists the core panels it uses"). A site is one folder, `sites/<key>/` (the first site's is `sites/default/`), and its own content types live in its `content-types/`, one file each. A new one needs:
 
 1. **The definition:** `sites/default/content-types/case-study.ts`, a `defineContentType` call. It covers its fields (`boxes`) and panels, its `route` (e.g. `/case-studies/[slug]`), SEO and JSON-LD, and how the admin shows it (`editor`: its sidebar icon, group, address and names). Field labels are optional: `imageCredit: field.text()` is labeled "Image credit". Fields are optional too; `required: true` makes one that must have a value: left empty (or only spaces), the page saves as a draft with a warning at the field ("Image credit is required.") and can't be published.
 2. **A view,** if it has pages of its own: `sites/default/components/CaseStudyView.tsx`, given `{ page, contentType, loadContext }`. Cera's `site.css` styles what Cera renders; the site's own stylesheet gives the look.
@@ -178,6 +178,36 @@ An install whose `cera/public.tsx` makes each site's handle with `createCera(…
 3. **Check:** `next build`, then `grep -lE 'AdminSidebar|ContentList|ApprovalList' .next/server/app/'(site)'/'[[...path]]'/page_client-reference-manifest.js .next/server/app/sites/*/'[base]'/'[[...path]]'/page_client-reference-manifest.js` should print nothing.
 
 Cache keys and tags are as before, so kept pages are dropped on publish as they were.
+
+## A site lists the core panels it uses
+
+Cera's landing page (`cera/pages`) comes with no panels. A site gives it the ones it offers, Cera's and its own, with `extendContentType`, and takes each of Cera's from its own entry, `@lateraltranslucence/cera/panels/<name>` (the panel's type without `cera/`: `text`, `text-media`, `accordion`, `form`…):
+
+```ts
+// sites/default/content-types/landing-page.ts
+import { extendContentType } from '@lateraltranslucence/cera';
+import { landingPage as ceraLandingPage } from '@lateraltranslucence/cera/pages';
+import { accordion } from '@lateraltranslucence/cera/panels/accordion';
+import { text } from '@lateraltranslucence/cera/panels/text';
+import { pricingTable } from '../panels/pricing-table.ts';
+
+export const landingPage = extendContentType(ceraLandingPage, { panels: [text, accordion, pricingTable] });
+```
+
+That's because of the rule above: Next sends a route's visitors every client component its server modules import, and a panel's `component: () => import(…)` counts too. A site's pages import its content types, so every panel listed in any of them sends its client code (an accordion's, a gallery's dialog, a form, the search filters) to every page of the site, whether a page has one or not. When Cera's landing page listed all of them, and Cera's public side imported it for its view, each site got all of them, even one with no landing pages: in the example, the handbook's pages (Text, Text + Media and CTA, none with client code) went from 164 KB of JavaScript (43 KB with Brotli) to 133 KB (34 KB) without them. List only the panels a site uses, and don't import `@lateraltranslucence/cera/panels` (it has every panel, and `corePanels`) in a site's content types.
+
+`create-cera`'s template starts with every core panel listed (its seed shows one of each); delete the lines of those the site won't use. `add-site` starts a site with Text, Text + Media and CTA.
+
+### Upgrading an install (Cera 0.9 and earlier)
+
+A site that lists Cera's `landingPage` as it is gets landing pages with no panels after the update. Their panels stay in the database, and the admin keeps them when a page is saved, but the site doesn't show them and the server logs `unknown-panel` warnings. So before deploying the update, for each site that has landing pages:
+
+1. **Give it a `landing-page.ts`** (or extend the one it has) that lists the panels its pages use, as above. To see which: `select distinct p->>'type' from cera_pages, jsonb_array_elements(panels) p where content_type = 'landing_page'` (add `and site_id = …` for one site of several), in the database's SQL editor. To keep everything as it was, list all fifteen (`corePanels` from `@lateraltranslucence/cera/panels` does the same, with the old weight).
+2. **List that one** in the site's content types instead of `landingPage` from `@lateraltranslucence/cera/pages`. The admin's browser side (`admin-client.tsx`) reads the same list, so the editor offers those panels.
+3. **A site's own content types** that list `corePanels`, or import panels from `@lateraltranslucence/cera/panels`: take each panel from its own entry instead.
+4. **Check:** `next build`, then `grep -lE 'AccordionClient|GalleryClient|TabsClient|FormClient|SearchClient' .next/server/app/'(site)'/'[[...path]]'/page_client-reference-manifest.js .next/server/app/sites/*/'[base]'/'[[...path]]'/page_client-reference-manifest.js` lists only the routes of sites that use those panels.
+
+Nothing in the database changes.
 
 ## Releasing
 
