@@ -43,8 +43,8 @@ test('the example’s second site is what add-site writes: one folder, and the r
     'sites/handbook/page.tsx',
     'sites/handbook/styles/site.css',
     'sites/handbook/public/handbook/.gitkeep',
-    'app/sites/handbook/layout.tsx',
-    'app/sites/handbook/[[...path]]/page.tsx',
+    'app/sites/handbook/[base]/layout.tsx',
+    'app/sites/handbook/[base]/[[...path]]/page.tsx',
   ]);
   for (const [path, text] of Object.entries(files)) assert.equal(read(example, path), text, path);
   // Its own names in code, whatever the key.
@@ -53,10 +53,12 @@ test('the example’s second site is what add-site writes: one folder, and the r
   assert.match(shop['sites/my-shop/admin-client.tsx']!, /export function MyShopAdminClient/);
   assert.match(shop['sites/my-shop/layout.tsx']!, /const myShop = cera\.site\('my-shop'\);/);
   assert.match(shop['sites/my-shop/layout.tsx']!, /title: \{ default: "My shop"/);
-  // What's in app/ only hands the route over, and keeps the settings Next reads from the route file.
-  assert.equal(shop['app/sites/my-shop/layout.tsx']!.split('\n')[1], "export { default, metadata } from '@/sites/my-shop/layout.tsx';");
-  assert.match(shop['app/sites/my-shop/[[...path]]/page.tsx']!, /^export \{ default, generateMetadata \} from '@\/sites\/my-shop\/page\.tsx';\n.*\nexport const dynamic = 'force-dynamic';\n$/m);
-  assert.doesNotMatch(shop['sites/my-shop/page.tsx']!, /dynamic/);
+  // What's in app/ only hands the route over, under [base] so the layout knows what links start with.
+  assert.equal(shop['app/sites/my-shop/[base]/layout.tsx']!.split('\n')[2], "export { default, metadata } from '@/sites/my-shop/layout.tsx';");
+  assert.equal(shop['app/sites/my-shop/[base]/[[...path]]/page.tsx']!.split('\n')[1], "export { default, generateMetadata, generateStaticParams } from '@/sites/my-shop/page.tsx';");
+  assert.match(shop['sites/my-shop/layout.tsx']!, /myShop\.loadMenu\('main', params\), myShop\.href\('\/', params\)/);
+  // Published pages are kept: nothing makes them render per request.
+  for (const [path, text] of Object.entries(shop)) assert.doesNotMatch(text, /force-dynamic|headers\(\)/, path);
 });
 
 test('an install with one site becomes one with several, its own site first', () => {

@@ -5,7 +5,10 @@
  * A site is one folder, sites/<key>/, like a theme: its content types, the
  * admin's browser side, its layout, page, styles and static files, and a
  * site.tsx that defines it for Cera. Next only serves routes from app/, so
- * app/sites/<key>/ gets one-line files that hand the routes to that folder.
+ * app/sites/<key>/[base]/ gets one-line files that hand the routes to that
+ * folder. `[base]` is what the site's links start with where it was asked
+ * for, which the proxy puts in the address; with it the pages needn't read
+ * the request, so published ones are kept and served from the cache.
  * Everything here is text in, text out, so the script (scripts/add-site.ts)
  * only reads, writes and adds the database row.
  */
@@ -80,7 +83,7 @@ export function ${Client}(props: AdminScreenProps) {
 }
 `,
     [`sites/${key}/layout.tsx`]: `import type { ReactNode } from 'react';
-import { NavMenu } from '@lateraltranslucence/cera/next';
+import { NavMenu, type SiteParams } from '@lateraltranslucence/cera/next';
 import { cera } from '@/cera/server.tsx';
 // Cera's structural styles, then this site's own look. Import the site's
 // stylesheets here and nowhere else: one imported by a component would load
@@ -95,11 +98,12 @@ export const metadata = { title: { default: ${JSON.stringify(name)}, template: $
 /**
  * The ${name} site's frame: its own header, menu (the menu with the ID
  * \`main\` in this site's admin) and styles. Requests reach it (by way of
- * app/sites/${key}/) through the proxy, by the site's domain or path prefix;
- * \`href\` gives links the right start for either.
+ * app/sites/${key}/[base]/) through the proxy, by the site's domain or path
+ * prefix; \`params\` says which, so \`loadMenu\` and \`href\` give links the
+ * right start for either.
  */
-export default async function ${pascal(key)}Layout({ children }: { children: ReactNode }) {
-  const [menu, home] = await Promise.all([${site}.loadMenu('main'), ${site}.href('/')]);
+export default async function ${pascal(key)}Layout({ children, params }: { children: ReactNode; params: SiteParams }) {
+  const [menu, home] = await Promise.all([${site}.loadMenu('main', params), ${site}.href('/', params)]);
   return (
     <div className="site-${key}">
       <${site}.PreviewBanner />
@@ -122,6 +126,8 @@ const ${site} = cera.site('${key}');
 
 export default ${site}.SitePage;
 export const generateMetadata = ${site}.siteMetadata;
+// None ahead of time: each page is rendered on its first visit, then kept until something is published.
+export const generateStaticParams = ${site}.staticParams;
 `,
     [`sites/${key}/styles/site.css`]: `/*
  * The ${name} site's own look, over Cera's structural styles. Everything is
@@ -141,13 +147,12 @@ body { margin: 0; }
 .site-${key} .hero, .site-${key} .panel { max-width: 1080px; margin: 0 auto; padding: 48px 16px; }
 `,
     [`sites/${key}/public/${key}/.gitkeep`]: '',
-    [`app/sites/${key}/layout.tsx`]: `// The ${name} site's frame is in its own folder (sites/${key}/). Next only serves routes from app/, so this hands it over.
+    [`app/sites/${key}/[base]/layout.tsx`]: `// The ${name} site's frame is in its own folder (sites/${key}/). Next only serves routes from app/, so this hands it over.
+// [base] is what the site's links start with where it was asked for (the proxy fills it in).
 export { default, metadata } from '@/sites/${key}/layout.tsx';
 `,
-    [`app/sites/${key}/[[...path]]/page.tsx`]: `// Every page of the ${name} site: the code is in sites/${key}/page.tsx.
-export { default, generateMetadata } from '@/sites/${key}/page.tsx';
-// Next reads a route's settings from the route file itself.
-export const dynamic = 'force-dynamic';
+    [`app/sites/${key}/[base]/[[...path]]/page.tsx`]: `// Every page of the ${name} site: the code is in sites/${key}/page.tsx.
+export { default, generateMetadata, generateStaticParams } from '@/sites/${key}/page.tsx';
 `,
   };
 }

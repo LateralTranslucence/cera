@@ -53,7 +53,8 @@ test('the proxy serves a previewed site under its key instead of sending the bro
   const plain = await ask('https://example.com/blog/hello');
   assert.equal(plain.headers.get('x-middleware-rewrite'), null);
   const previewed = await ask('https://example.com/blog/hello', '__prerender_bypass=abc');
-  assert.equal(new URL(previewed.headers.get('x-middleware-rewrite')!).pathname, '/sites/blog/hello');
+  // Under its key on this host, so its links start with /blog.
+  assert.equal(new URL(previewed.headers.get('x-middleware-rewrite')!).pathname, '/sites/blog/blog/hello');
 });
 
 /* ------------------------------------------------------------------ */

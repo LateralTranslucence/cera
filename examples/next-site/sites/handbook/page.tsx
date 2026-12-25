@@ -6,3 +6,5 @@ const handbook = cera.site('handbook');
 
 export default handbook.SitePage;
 export const generateMetadata = handbook.siteMetadata;
+// None ahead of time: each page is rendered on its first visit, then kept until something is published.
+export const generateStaticParams = handbook.staticParams;

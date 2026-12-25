@@ -112,6 +112,26 @@ export function matchSite(sites: readonly SiteInfo[], host: string | null | unde
   return fallback ? { site: fallback, base: '', path } : null;
 }
 
+/** What a prefix can be: a site's key or path prefix (cera_sites checks the same). */
+const PREFIX = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/**
+ * The base as one segment of an address, for the proxy's rewrite
+ * (`/sites/<key>/<segment>/…`): the prefix without its slash ('/shop' →
+ * 'shop'), or `_` for none (the site's own domain). The site's pages read it
+ * from their route's params, so they don't need the request's host and can be
+ * served from the cache.
+ */
+export function baseSegment(base: string): string {
+  return base ? base.replace(/^\//, '') : '_';
+}
+
+/** The base a segment from baseSegment stands for ('shop' → '/shop', '_' → ''), or null when it isn't one. */
+export function baseOfSegment(segment: string | undefined): string | null {
+  if (segment === '_') return '';
+  return segment && PREFIX.test(segment) ? `/${segment}` : null;
+}
+
 /** A site-relative address (`/about`) under the site's base (`/shop/about`). Other addresses are returned as they are. */
 export function withBase(base: string | undefined, url: string): string {
   if (!base || !url.startsWith('/') || url.startsWith('//')) return url;
