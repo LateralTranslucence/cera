@@ -18,8 +18,8 @@
  *   export const generateStaticParams = site.staticParams;
  *
  * It gives what `cera.site(key)` gives in cera/server.tsx (SitePage,
- * siteMetadata, staticParams, loadPage, loadMenu, loadContext,
- * PreviewBanner, href, views) and nothing of the admin's: no screens,
+ * siteMetadata, staticParams, loadPage, loadMenu, loadSettings,
+ * loadContext, PreviewBanner, href, views) and nothing of the admin's: no screens,
  * actions, route handlers or signing in, and no `Client`. It imports none
  * of them either. That matters because Next sends the browser every client
  * component a route's server modules import, drawn or not: built with
@@ -46,6 +46,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AnyContentType } from '../content-type.ts';
+import type { AnySettings } from '../settings.ts';
 import type { SiteInfo } from '../sites.ts';
 import { cachedSites } from './cache.ts';
 import { publicClientFromEnv, serviceClientFromEnv } from './env.ts';
@@ -64,6 +65,8 @@ export { defineViews, type DefinedViews, type ViewProps, type Views } from './vi
 
 /** The site: its content types, views and icons, and its key when it's one of several (a defineSite has all of these). */
 export interface SiteDefinition<Types extends readonly AnyContentType[] = readonly AnyContentType[]> extends Pick<PublicSiteOptions<Types>, 'contentTypes' | 'views' | 'icons'> {
+  /** The site's settings (defineSettings), as defineSite has them. The admin edits them; `loadSettings(definition)` reads them. */
+  settings?: AnySettings;
   /**
    * The site's key in the database (cera_sites), when the install has
    * several sites (cera/server.tsx's createCera lists `sites`): its pages

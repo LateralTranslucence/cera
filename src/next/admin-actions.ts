@@ -48,6 +48,8 @@ import {
   replaceMedia,
   restoreRevision,
   saveApprovalSettings,
+  saveSettings,
+  type SaveSettingsResult,
   savePage,
   setCeraRole,
   unpublishPage,
@@ -63,10 +65,13 @@ import {
   type SettingsResult,
   type UserResult,
 } from '../supabase/index.ts';
+import type { AnySettings } from '../settings.ts';
 import type { Staff } from './auth.ts';
 
 export interface AdminActionsOptions {
   contentTypes: readonly AnyContentType[];
+  /** The site's own settings (defineSettings), when it has any. */
+  settings?: AnySettings;
   /** The signed-in staff member with at least this role. Refuses (redirect() or throw) otherwise: see createStaffAuth. */
   staff: (minimum?: CeraRole) => Promise<Staff>;
   /** A client acting as whoever is (or is about to be) signed in, for signing in and out. */
@@ -222,6 +227,15 @@ export function createAdminActions(options: AdminActionsOptions) {
       const { user, site } = await staff('admin');
       const tiers = Object.fromEntries(Object.entries(input.settings?.tiers ?? {}).filter(([name]) => byName(name) && byName(name)!.publishable !== false));
       return saveApprovalSettings(serviceClient(), { tiers, someoneElse: input.settings?.someoneElse === true }, { expectedVersion: Number(input.expectedVersion), userId: user.id, site });
+    },
+
+    /** Saves the site's own settings, which changes the live site at once. For the role the definition asks for. */
+    async saveSiteSettings(input: { values: unknown; expectedVersion: number }): Promise<SaveSettingsResult> {
+      if (!options.settings) throw new Error('This site has no settings (defineSite: settings).');
+      const { user, site } = await staff(options.settings.role);
+      const result = await saveSettings(serviceClient(), options.settings, input?.values, { expectedVersion: Number(input?.expectedVersion), userId: user.id, site });
+      if (result.ok) liveChanged();
+      return result;
     },
 
     /** The editor's page picker, read as the signed-in user: it never shows more than the page list does. */

@@ -101,8 +101,8 @@
  *
  * The admin stays one set of files (app/admin/[[...path]]/page.tsx and the
  * one server action). Each site's screens are under its key
- * (/admin/shop/…), people sign in at /admin/login and land on the first
- * site they have a role on, the sidebar switches between their sites, and
+ * (/admin/shop/…), people sign in at /admin/login and land on the site
+ * whose domain they're on (or the first they have a role on), the sidebar switches between their sites, and
  * network admins get /admin/network for sites' names, addresses and the
  * network admins. A site whose content types differ from the others' needs
  * its own browser wrapper (its `Client`, given in cera/server.tsx).
@@ -119,7 +119,8 @@ import { formType } from '../forms/form-type.ts';
 import { iconType } from '../icons/icon-type.ts';
 import type { AdminScreenProps } from '../admin/AdminClient.tsx';
 import { adminPage } from '../pages/admin-page.ts';
-import { getApprovalSettings, isNetworkAdmin, listCeraUsers, listPages, listSubmissions } from '../supabase/index.ts';
+import type { AnySettings } from '../settings.ts';
+import { getApprovalSettings, getStoredSettings, isNetworkAdmin, listCeraUsers, listPages, listSubmissions } from '../supabase/index.ts';
 import { createAdminActions, type AdminActions, type AdminActionsOptions } from './admin-actions.ts';
 import { createAdminScreens, type AdminItem, type ShellProps } from './admin-screens.tsx';
 import { createStaffAuth, type StaffAuth, type Staff } from './auth.ts';
@@ -164,6 +165,8 @@ export interface CeraOptions<Types extends readonly AnyContentType[] = readonly 
    * extended from them, have views already; naming one here replaces it.
    */
   views?: Views<Types>;
+  /** The site's own settings (defineSettings): what the admin's Settings screen edits and `loadSettings` reads. Give the same definition to AdminClient (`siteSettings`). */
+  settings?: AnySettings;
   /** Who is signed in (createStaffAuth's result). Default: createStaffAuth from NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY. */
   auth?: Pick<StaffAuth, 'requireStaff' | 'userClient'>;
   /** Reads live pages: the anonymous (publishable key) client. Default: from the environment. */
@@ -208,7 +211,7 @@ export interface CeraOptions<Types extends readonly AnyContentType[] = readonly 
 }
 
 /** One of several sites: its key in the database (cera_sites), and what's its own. Make one with defineSite. */
-export interface CeraSite<Types extends readonly AnyContentType[] = readonly AnyContentType[]> extends Pick<CeraOptions<Types>, 'contentTypes' | 'views' | 'icons' | 'screens' | 'items' | 'sections'> {
+export interface CeraSite<Types extends readonly AnyContentType[] = readonly AnyContentType[]> extends Pick<CeraOptions<Types>, 'contentTypes' | 'views' | 'settings' | 'icons' | 'screens' | 'items' | 'sections'> {
   /** The site's key: lowercase letters, digits and hyphens. The default site's is `default`. Its admin is at `<basePath>/<key>`. */
   key: string;
   /**
@@ -224,7 +227,7 @@ export interface CeraSite<Types extends readonly AnyContentType[] = readonly Any
 }
 
 /** createCera for several sites: what they share, and each site's own (defineSite). */
-export interface CeraNetworkOptions extends Omit<CeraOptions, 'contentTypes' | 'views' | 'icons' | 'screens' | 'items' | 'sections' | 'auth' | 'Client'> {
+export interface CeraNetworkOptions extends Omit<CeraOptions, 'contentTypes' | 'views' | 'settings' | 'icons' | 'screens' | 'items' | 'sections' | 'auth' | 'Client'> {
   /** The browser wrapper for sites that name none of their own (defineSite's `Client`). */
   Client?: ComponentType<AdminScreenProps>;
   /**
@@ -267,7 +270,7 @@ function createOne<const Types extends readonly AnyContentType[]>(options: CeraO
   const adminRoot = options.basePath ?? '/admin';
   const basePath = network ? `${adminRoot}/${network.key}` : adminRoot;
   const apiPath = options.apiPath ?? '/api/cera';
-  const { contentTypes, Client } = options;
+  const { contentTypes, Client, settings: siteSettings } = options;
   // Where the site is (its row, link prefix and cache scope), as its public side (./public-site.tsx) has it.
   const place = sitePlace(network);
   const { siteInfo, baseFor, scope } = place;
@@ -348,6 +351,7 @@ function createOne<const Types extends readonly AnyContentType[]>(options: CeraO
 
   const actions = createAdminActions({
     contentTypes,
+    ...(siteSettings && { settings: siteSettings }),
     staff: requireStaff,
     userClient: auth.userClient,
     serviceClient,
@@ -399,11 +403,10 @@ function createOne<const Types extends readonly AnyContentType[]>(options: CeraO
         : []),
       { key: 'media', section: 'Library', label: 'Media', href: `${basePath}/media`, icon: 'media' as const, ...(iconsType && { before: adminPathOf(iconsType) }) },
       ...(staff.role === 'admin'
-        ? [
-            { key: 'people', section: 'Site', label: 'People', href: `${basePath}/users`, icon: 'people' as const },
-            { key: 'settings', section: 'Site', label: 'Settings', href: `${basePath}/settings`, icon: 'sliders' as const },
-          ]
+        ? [{ key: 'people', section: 'Site', label: 'People', href: `${basePath}/users`, icon: 'people' as const }]
         : []),
+      // The site's own settings, for the role they ask for; approvals are for admins.
+      ...(roleAtLeast(staff.role, siteSettings?.role ?? 'admin') ? [{ key: 'settings', section: 'Site', label: 'Settings', href: `${basePath}/settings`, icon: 'sliders' as const }] : []),
       ...(adminPagesType && !options.screens?.team ? await teamItems(staff, adminPagesType, basePath) : []),
     ];
   }
@@ -467,13 +470,42 @@ function createOne<const Types extends readonly AnyContentType[]>(options: CeraO
     );
   }
 
-  async function Settings() {
+  /** The Settings screen's tabs, where there's more than one: the site's own settings and, for admins, approvals. */
+  const SettingsTabs = ({ staff, current }: { staff: Staff; current: 'site' | 'approvals' }) =>
+    siteSettings && staff.role === 'admin' ? (
+      <nav className="cera-tabs" aria-label="Settings">
+        <a href={`${basePath}/settings`} {...(current === 'site' && { 'aria-current': 'page' as const })}>
+          Site
+        </a>
+        <a href={`${basePath}/settings/approvals`} {...(current === 'approvals' && { 'aria-current': 'page' as const })}>
+          Approvals
+        </a>
+      </nav>
+    ) : null;
+
+  /** The site's own settings (defineSettings). */
+  async function SiteSettings({ definition }: { definition: AnySettings }) {
+    const staff = await requireStaff(definition.role);
+    const { values, version } = await getStoredSettings(staff.client, { site: staff.site });
+    return (
+      <Shell staff={staff} active="settings">
+        <div className="cera-screen">
+          <Head section="Site" title="Settings" />
+          <SettingsTabs staff={staff} current="site" />
+          <Client screen="site-settings" values={values} version={version} icons={Boolean(icons)} {...places} />
+        </div>
+      </Shell>
+    );
+  }
+
+  async function ApprovalSettings() {
     const staff = await requireStaff('admin');
     const [{ settings, version }, users] = await Promise.all([getApprovalSettings(staff.client, { site: staff.site }), listCeraUsers(serviceClient(), { site: staff.site, members: true })]);
     return (
       <Shell staff={staff} active="settings">
         <div className="cera-screen">
           <Head section="Site" title="Settings" />
+          <SettingsTabs staff={staff} current="approvals" />
           <Client
             screen="settings"
             settings={settings}
@@ -557,7 +589,7 @@ function createOne<const Types extends readonly AnyContentType[]>(options: CeraO
         case 'users':
           return <People />;
         case 'settings':
-          return <Settings />;
+          return siteSettings ? <SiteSettings definition={siteSettings} /> : <ApprovalSettings />;
         case 'approvals':
           return <screens.ApprovalsScreen />;
         case 'media':
@@ -566,6 +598,7 @@ function createOne<const Types extends readonly AnyContentType[]>(options: CeraO
           return <Submissions searchParams={query} />;
       }
     }
+    if (path.length === 2 && first === 'settings' && second === 'approvals') return <ApprovalSettings />;
     const own = Object.hasOwn(ownScreens, first) ? ownScreens[first] : undefined;
     if (own) {
       const staff = await requireStaff(own.role);
@@ -584,6 +617,7 @@ function createOne<const Types extends readonly AnyContentType[]>(options: CeraO
     const titles: Record<string, string> = { login: 'Sign in', account: 'Account', users: 'People', settings: 'Settings', approvals: 'Approvals', media: 'Media', submissions: 'Submissions' };
     if (!first) return { title: 'Cera admin' };
     if (path.length === 1 && titles[first]) return { title: titles[first] };
+    if (path.length === 2 && first === 'settings' && second === 'approvals') return { title: 'Approval settings' };
     const own = Object.hasOwn(ownScreens, first) ? ownScreens[first] : undefined;
     if (own) return { title: typeof own.title === 'function' ? own.title(path.slice(1)) : own.title };
     return screens.metadataFor(first, path.length === 1 ? 'list' : second === 'new' ? 'new' : 'edit');
@@ -737,6 +771,7 @@ export function createCera(options: CeraOptions | CeraNetworkOptions): Cera | Ce
     Client: clients.get(mainKey)!,
     serviceClient,
     siteList,
+    host: requestHost,
     adminRoot,
     apiPath,
     ...(ownChanged && { changed: ownChanged }),
@@ -753,7 +788,7 @@ export function createCera(options: CeraOptions | CeraNetworkOptions): Cera | Ce
   };
 
   /**
-   * Every admin screen: `/admin` (each person's first site), `/admin/login`,
+   * Every admin screen: `/admin` (the domain's site, or each person's first), `/admin/login`,
    * `/admin/network`, and each site's own under `/admin/<key>/…`.
    */
   async function Page({ params, searchParams }: Params) {

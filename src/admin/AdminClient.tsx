@@ -22,15 +22,17 @@ import type { ApprovalSettings } from '../approvals.ts';
 import type { AdminActions } from '../next/admin-actions.ts';
 import type { AdminEditorProps } from '../next/admin-screens.tsx';
 import type { CeraRole, CeraUser } from '../roles.ts';
+import type { AnySettings, StoredSettings } from '../settings.ts';
 import { withBase } from '../sites.ts';
 import type { Submission } from '../supabase/forms.ts';
 import { ApprovalSettingsForm, type ApprovalType } from './ApprovalSettingsForm.tsx';
-import type { CustomControls } from './fields.tsx';
+import type { CustomControls, FormContext } from './fields.tsx';
 import { CeraLockup } from './icons.tsx';
 import { mediaReplacer, mediaUploader } from './media.tsx';
 import { MediaManager } from './MediaManager.tsx';
 import { NetworkManager, type NetworkSite } from './NetworkManager.tsx';
 import { PageEditor } from './PageEditor.tsx';
+import { SettingsForm } from './SettingsForm.tsx';
 import { SubmissionList } from './SubmissionList.tsx';
 import { UsersManager } from './UsersManager.tsx';
 
@@ -56,6 +58,7 @@ export type AdminScreenProps = Places &
     | { screen: 'password' }
     | { screen: 'users'; users: CeraUser[]; currentUserId: string }
     | { screen: 'settings'; settings: ApprovalSettings; version: number; types: ApprovalType[]; people?: Partial<Record<CeraRole, number>> }
+    | { screen: 'site-settings'; values: StoredSettings; version: number; icons: boolean }
     | { screen: 'media'; canEdit: boolean }
     | { screen: 'network'; sites: NetworkSite[]; admins: Array<{ id: string; email: string }>; currentUserId: string }
     | {
@@ -81,6 +84,8 @@ export interface AdminSiteProps {
   action: (name: AdminActionName, ...args: any[]) => Promise<unknown>;
   /** The site's background colors, for panels. */
   colors?: OptionsContext['colors'];
+  /** The site's settings (defineSettings), the same definition its defineSite has. */
+  siteSettings?: AnySettings;
   /** Controls for the site's custom() field kinds. */
   controls?: CustomControls;
 }
@@ -114,6 +119,8 @@ export function AdminClient(site: AdminClientProps) {
           onSave={(input) => props.action('saveApprovalSettings', input)}
         />
       );
+    case 'site-settings':
+      return <SiteSettings {...props} />;
     case 'media':
       return <Media {...props} />;
     case 'network':
@@ -121,6 +128,33 @@ export function AdminClient(site: AdminClientProps) {
     case 'submissions':
       return <Submissions {...props} />;
   }
+}
+
+/** What fields' controls reach the server through: the page picker, the media library and the icon sets. */
+function pickers({ action, icons }: { action: AdminAction; icons: boolean }): Pick<FormContext, 'findPages' | 'media' | 'icons'> {
+  return {
+    findPages: (query) => action('findPages', query),
+    media: {
+      upload: mediaUploader({ prepare: (request) => action('prepareMediaUpload', request), finish: (done) => action('finishMediaUpload', done) }),
+      find: (query) => action('findMedia', query),
+    },
+    ...(icons && { icons: { search: (query: string) => action('searchIcons', query), get: (values: string[]) => action('getIcons', values) } }),
+  };
+}
+
+const typeOptions = (contentTypes: readonly AnyContentType[]) => contentTypes.map((type) => ({ name: type.name as string, label: type.label, public: Boolean(type.route) }));
+
+function SiteSettings(props: Extract<ClientProps, { screen: 'site-settings' }>) {
+  if (!props.siteSettings) return <p className="cera-status cera-status--error">This site’s AdminClient isn’t given its settings (its siteSettings prop).</p>;
+  return (
+    <SettingsForm
+      definition={props.siteSettings}
+      values={props.values}
+      version={props.version}
+      context={{ options: { contentTypes: typeOptions(props.contentTypes), colors: props.colors }, controls: props.controls, ...pickers(props) }}
+      onSave={(input) => props.action('saveSiteSettings', input)}
+    />
+  );
 }
 
 function Editor(props: Extract<ClientProps, { screen: 'editor' }>) {
@@ -136,7 +170,7 @@ function Editor(props: Extract<ClientProps, { screen: 'editor' }>) {
   return (
     <PageEditor
       contentType={contentType}
-      contentTypes={contentTypes.map((type) => ({ name: type.name, label: type.label, public: Boolean(type.route) }))}
+      contentTypes={typeOptions(contentTypes)}
       colors={props.colors}
       controls={props.controls}
       page={page}
@@ -162,12 +196,7 @@ function Editor(props: Extract<ClientProps, { screen: 'editor' }>) {
         router.refresh();
         return result;
       }}
-      findPages={(query) => action('findPages', query)}
-      media={{
-        upload: mediaUploader({ prepare: (request) => action('prepareMediaUpload', request), finish: (done) => action('finishMediaUpload', done) }),
-        find: (query) => action('findMedia', query),
-      }}
-      {...(props.icons && { icons: { search: (query: string) => action('searchIcons', query), get: (values: string[]) => action('getIcons', values) } })}
+      {...pickers(props)}
       onUnpublish={async () => {
         await action('unpublishPage', page.id);
       }}
@@ -198,12 +227,12 @@ function Editor(props: Extract<ClientProps, { screen: 'editor' }>) {
 
 type FormState = { ok?: boolean; error?: string };
 
-function LoginForm({ notice, action, basePath }: Extract<ClientProps, { screen: 'login' }>) {
+function LoginForm({ notice, action }: Extract<ClientProps, { screen: 'login' }>) {
   const [state, submit, pending] = useActionState<FormState, FormData>((previous, form) => action('signIn', previous, form), {});
   const message = state.error ?? notice;
   return (
     <div className="cera-login">
-      <CeraLockup href={basePath} size={40} />
+      <CeraLockup size={40} />
       <form action={submit} className="cera-login__card">
         <h1 className="cera-display" style={{ fontSize: 26, lineHeight: '30px', fontWeight: 600 }}>
           Sign in
@@ -304,6 +333,7 @@ function Media({ canEdit, action, contentTypes, basePath }: Extract<ClientProps,
       onReplace={mediaReplacer({ prepare: (request) => action('prepareMediaUpload', request), replace: (replace) => action('replaceMedia', replace) })}
       findUsage={(path) => action('mediaUsage', path)}
       pageHref={(use) => {
+        if (use.contentType === 'cera_settings') return `${basePath}/settings`;
         const contentType = contentTypes.find((candidate) => candidate.name === use.contentType);
         return contentType ? `${basePath}/${adminPathOf(contentType)}/${use.id}` : basePath;
       }}

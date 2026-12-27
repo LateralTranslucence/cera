@@ -208,10 +208,10 @@ html:has(.cera-admin[data-theme='dark']) { background: #1C1A16; color-scheme: da
    lines, and expandable items' lists are hidden. */
 @media (max-width: 900px) {
   .cera-app { flex-wrap: nowrap; }
-  /* The rail stays on screen while the page scrolls, above the main column (and its sticky top bar), so its tooltips and menu do too. */
-  .cera-sidebar { flex: none; align-self: flex-start; position: sticky; z-index: 20; top: 0; width: 56px; height: 100vh; height: 100dvh; gap: 16px; padding: 20px 6px; overflow: hidden; }
+  /* The rail stays on screen while the page scrolls, above the main column (and its sticky top bar), so its tooltips and menu do too. Clipped only top and bottom (`clip`, since `hidden` can't leave the other axis alone): they stick out of its side. */
+  .cera-sidebar { flex: none; align-self: flex-start; position: sticky; z-index: 20; top: 0; width: 56px; height: 100vh; height: 100dvh; gap: 16px; padding: 20px 6px; overflow-x: visible; overflow-y: clip; }
   .cera-sidebar__body { gap: 16px; }
-  .cera-sidebar .cera-lockup { justify-content: center; padding: 4px 0; }
+  .cera-sidebar .cera-lockup { position: relative; justify-content: center; padding: 4px 0; }
   .cera-lockup__name, .cera-nav__toggle, .cera-nav__sub { display: none; }
   .cera-nav__label, .cera-nav__text, .cera-nav__count, .cera-user__text {
     position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
@@ -226,8 +226,11 @@ html:has(.cera-admin[data-theme='dark']) { background: #1C1A16; color-scheme: da
     padding: 4px 10px; border-radius: 6px; background: var(--ink); color: var(--surface);
     font-size: 13px; line-height: 20px; font-weight: 500; white-space: nowrap; pointer-events: none; visibility: hidden;
   }
+  .cera-sidebar .cera-lockup:is(:hover, :focus-visible) .cera-nav__tip,
   .cera-nav__link:is(:hover, :focus-visible) .cera-nav__tip,
-  .cera-user__button:is(:hover, :focus-visible)[aria-expanded='false'] .cera-nav__tip { visibility: visible; }
+  .cera-user__button:is(:hover, :focus-visible)[aria-expanded='false'] .cera-nav__tip,
+  .cera-site__only:hover .cera-nav__tip,
+  .cera-sidebar__menu-button:is(:hover, :focus-visible) .cera-nav__tip { visibility: visible; }
 }
 
 /*
@@ -236,7 +239,7 @@ html:has(.cera-admin[data-theme='dark']) { background: #1C1A16; color-scheme: da
  * but hidden, so the sidebar can tell when the screen is tall enough again;
  * opened (.is-open), it's a panel beside the rail with the full labels.
  */
-.cera-sidebar__menu-button { display: flex; align-items: center; justify-content: center; flex: none; width: 100%; height: 40px; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink); cursor: pointer; }
+.cera-sidebar__menu-button { position: relative; display: flex; align-items: center; justify-content: center; flex: none; width: 100%; height: 40px; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink); cursor: pointer; }
 .cera-sidebar__menu-button:hover { background: var(--surface-sunken); }
 .cera-sidebar__menu-button[aria-expanded='true'] { background: var(--honey-soft); }
 .cera-sidebar.is-compact:not(.is-open) .cera-sidebar__body { position: absolute; top: 0; left: 0; width: 56px; padding: 0 6px; visibility: hidden; pointer-events: none; }
@@ -538,6 +541,10 @@ html:has(.cera-admin[data-theme='dark']) { background: #1C1A16; color-scheme: da
 .cera-approval__buttons:empty { display: none; }
 
 /* Settings */
+.cera-tabs { display: flex; flex-wrap: wrap; gap: 4px 20px; border-bottom: 1px solid var(--line); }
+.cera-admin .cera-tabs a { margin-bottom: -1px; padding: 10px 2px; border-bottom: 2px solid transparent; color: var(--ink-muted); font-weight: 500; text-decoration: none; }
+.cera-admin .cera-tabs a:hover { color: var(--ink); }
+.cera-admin .cera-tabs a[aria-current] { border-color: var(--honey-ink); color: var(--ink); }
 .cera-settings { display: grid; gap: 16px; max-width: 760px; }
 .cera-settings .cera-section + .cera-section { margin-top: 0; }
 .cera-workflows { display: grid; gap: 16px; }
@@ -554,6 +561,7 @@ html:has(.cera-admin[data-theme='dark']) { background: #1C1A16; color-scheme: da
 /* Sign-in */
 .cera-login { width: min(400px, calc(100vw - 32px)); margin: 12vh auto 0; display: grid; gap: 24px; }
 .cera-login .cera-lockup { justify-self: center; }
+.cera-login .cera-nav__tip { display: none; }
 .cera-login__card { display: grid; gap: 16px; padding: 24px; background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-lg); }
 .cera-login__card label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
 

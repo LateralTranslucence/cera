@@ -17,6 +17,7 @@ import { notFound } from 'next/navigation';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { matchRoute, rootTypeOf, type AnyContentType } from '../content-type.ts';
 import type { PageIssue } from '../document.ts';
+import { readSettings, type AnySettings, type SettingsOf } from '../settings.ts';
 import { baseOfSegment, siteBase, withBase, type SiteInfo } from '../sites.ts';
 import { iconType } from '../icons/icon-type.ts';
 import { createIconLibrary, type IconLibrary } from '../icons/library.ts';
@@ -27,7 +28,7 @@ import { mediaUrl } from '../media-url.ts';
 import { landingPage } from '../pages/landing-page.ts';
 import { simplePage } from '../pages/simple-page.ts';
 import { LandingPageView, SimplePageView } from '../pages/views.tsx';
-import { findDraftPage, findPublishedPage, getMenu, getRevisionPage, supabaseIcons } from '../supabase/index.ts';
+import { findDraftPage, findPublishedPage, getMenu, getRevisionPage, getStoredSettings, supabaseIcons } from '../supabase/index.ts';
 import { cacheLive, createLoadContexts, type SiteScope } from './cache.ts';
 import { ExitPreviewLink } from './ExitPreviewLink.tsx';
 import { pageMetadata } from './metadata.ts';
@@ -346,5 +347,18 @@ export function sitePages<const Types extends readonly AnyContentType[]>(
     );
   }
 
-  return { SitePage, siteMetadata, staticParams, loadPage, loadMenu, loadContext, PreviewBanner, views, href };
+  /** The settings as stored, kept with the live pages: saving them in the admin drops both. Read with the secret key, since visitors can't read them. */
+  const storedSettings = cacheLive('settings', async (site: string | undefined) => (await getStoredSettings(serviceClient(), { site })).values, cached);
+
+  /**
+   * The site's settings (defineSettings), typed by the definition, with
+   * defaults filled in. There's no draft of them: preview shows them as saved.
+   * Server only, so what a page doesn't show stays private.
+   */
+  async function loadSettings<Definition extends AnySettings>(definition: Definition): Promise<SettingsOf<Definition>> {
+    await listedOrNotFound();
+    return readSettings(definition, await storedSettings(await siteId()));
+  }
+
+  return { SitePage, siteMetadata, staticParams, loadPage, loadMenu, loadSettings, loadContext, PreviewBanner, views, href };
 }

@@ -1357,7 +1357,7 @@ function LinkList({ links }: { links: PageLink[] }) {
     <ul className="cera-link-list">
       {links.map((link) => (
         <li key={link.id}>
-          {link.title || 'Untitled'} <span className="cera-mono">/{link.slug}</span> {link.live ? <span className="cera-pill">Live</span> : <span className="cera-pill cera-pill--draft">Draft</span>}
+          {link.title || 'Untitled'} {link.contentType !== 'cera_settings' && <span className="cera-mono">/{link.slug}</span>} {link.live ? <span className="cera-pill">Live</span> : <span className="cera-pill cera-pill--draft">Draft</span>}
         </li>
       ))}
     </ul>

@@ -191,7 +191,6 @@ export function createAdminScreens(options: AdminScreensOptions) {
     return (
       <div className="cera-app">
         <AdminSidebar
-          homeHref={basePath}
           {...(site && { site: switcher as SidebarSite })}
           sections={sections}
           user={{ name: staff.user.email ?? 'Signed in', role: ROLE_NAMES[staff.role] }}

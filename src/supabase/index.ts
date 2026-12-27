@@ -67,6 +67,7 @@ export {
   type DecisionResult,
   type SettingsResult,
 } from './approvals.ts';
+export { getSettings, getStoredSettings, saveSettings, type SaveSettingsResult } from './settings.ts';
 export { supabaseIcons } from './icons.ts';
 export { getMenu, type GetMenuOptions } from './menus.ts';
 export { createSearchResolver, DEFAULT_SEARCH_ENDPOINT, searchableText, searchedTypes } from './search.ts';
