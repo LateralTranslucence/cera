@@ -2,7 +2,7 @@
   "name": "@lateraltranslucence/cera",
   "version": "0.0.0",
   "type": "module",
-  "description": "Cera: a panel-based CMS for Next.js and Supabase, successor to the Developers Only WordPress theme",
+  "description": "Cera: a panel-based CMS for Next.js and Supabase",
   "license": "MIT",
   "repository": {
     "type": "git",
