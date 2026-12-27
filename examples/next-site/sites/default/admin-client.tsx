@@ -9,7 +9,8 @@ import { AdminClient, type AdminScreenProps } from '@lateraltranslucence/cera/ad
 import { ceraAction } from '@/cera/actions.ts';
 import { backgroundColors } from '@/cera/colors.ts';
 import { contentTypes } from './content-types/index.ts';
+import { siteSettings } from './settings.ts';
 
 export function CeraAdminClient(props: AdminScreenProps) {
-  return <AdminClient {...props} contentTypes={contentTypes} colors={backgroundColors} action={ceraAction} />;
+  return <AdminClient {...props} contentTypes={contentTypes} siteSettings={siteSettings} colors={backgroundColors} action={ceraAction} />;
 }

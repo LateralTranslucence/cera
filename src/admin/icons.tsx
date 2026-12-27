@@ -209,13 +209,19 @@ export function CeraSeal({ size = 30, small = size <= 24, label = 'Cera' }: { si
   );
 }
 
-/** The seal and the "cera" wordmark, linking home. */
-export function CeraLockup({ href, size = 30 }: { href: string; size?: number }) {
+/** Cera's documentation, where its logo leads. */
+export const DOCS_URL = 'https://ceracms.com/documentation';
+
+/** The seal and the "cera" wordmark, linking to the documentation in a new tab, so an unsaved edit stays open. */
+export function CeraLockup({ size = 30 }: { size?: number }) {
   return (
-    <a href={href} className="cera-lockup">
+    <a href={DOCS_URL} target="_blank" rel="noopener" className="cera-lockup" aria-label="Cera documentation (opens in a new tab)">
       <CeraSeal size={size} />
       <span className="cera-lockup__name" aria-hidden="true">
         cera
+      </span>
+      <span className="cera-nav__tip" aria-hidden="true">
+        Documentation
       </span>
     </a>
   );

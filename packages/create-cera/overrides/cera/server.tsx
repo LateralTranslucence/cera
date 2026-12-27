@@ -26,6 +26,7 @@ export const cera = createCera({
   // One site so far, so what its site.tsx says is handed over as it is. `npm run add-site` makes this a list of sites.
   contentTypes: defaultSite.contentTypes,
   views: defaultSite.views,
+  settings: defaultSite.settings,
   // The admin's browser side (with several sites: where no one site is in view).
   Client: CeraAdminClient,
   // Forms' alerts and confirmations (their private Email box) and approval notices, by SMTP (SMTP_URL).

@@ -11,10 +11,12 @@ import { defineSite } from '@lateraltranslucence/cera/next/site';
 import { publicSite } from '@/cera/public.tsx';
 import { LandingPageView } from './components/LandingPageView.tsx';
 import { contentTypes } from './content-types/index.ts';
+import { siteSettings } from './settings.ts';
 
 export const defaultSite = defineSite({
   key: 'default',
   contentTypes,
+  settings: siteSettings,
   // Simple pages use Cera's view; landing pages this site's, for their CSS class.
   views: { landing_page: LandingPageView },
 });

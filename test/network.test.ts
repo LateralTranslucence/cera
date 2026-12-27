@@ -6,6 +6,7 @@ import { NextRequest } from 'next/server';
 import type { PGlite } from '@electric-sql/pglite';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { createCera, defineSite } from '../src/next/index.ts';
+import { createNetworkAdmin } from '../src/next/network.tsx';
 import { createCeraProxy } from '../src/next/proxy.ts';
 import { matchSite, siteAddress, siteBase, type SiteInfo } from '../src/sites.ts';
 import { addSite as addSiteRow, cleanDomain, deleteSite, getOwnRole, listCeraUsers, listNetworkAdmins, listSites, savePage, saveSite, setNetworkAdmin, setSiteDomains } from '../src/supabase/index.ts';
@@ -296,6 +297,45 @@ test('the admin’s home sends each person to the first site they have a role on
   assert.throws(() => defineSite({ key: 'network', contentTypes }), /can't be a site's key/);
 });
 
+test('on a site’s own domain, the admin’s home opens that site, for someone with a role on it', async () => {
+  const db = await createTestDb();
+  const shopId = await addSite(db, 'shop', { pathPrefix: 'shop' });
+  const blogId = await addSite(db, 'blog');
+  await db.query(`insert into public.cera_site_domains (domain, site_id, is_primary) values ('shop.example.com', $1, true), ('www.shop.example.com', $1, false), ('blog.example.com', $2, true)`, [shopId, blogId]);
+  const server = fakeServer(db);
+  const openAs = async (id: string, host: string | undefined, query: Record<string, string> = {}) => {
+    const user = (await server.auth.admin.getUserById(id)).data.user;
+    const client = Object.assign(fakeSupabase(db, 'authenticated', { sub: id }), { auth: { getUser: async () => ({ data: { user } }) } }) as unknown as SupabaseClient;
+    const { Home } = createNetworkAdmin({
+      keys: ['default', 'blog', 'shop'],
+      userClient: async () => client,
+      siteList: () => listSites(server),
+      host: async () => host,
+      requireStaff: async () => assert.fail('not used'),
+      serviceClient: () => server,
+      Shell: () => null,
+      Client: () => null,
+      adminRoot: '/admin',
+      apiPath: '/api/cera',
+    });
+    return outcome(() => Home({ query }));
+  };
+
+  const boss = await addNetworkAdmin(db);
+  assert.equal(await openAs(boss, 'shop.example.com'), 'redirect /admin/shop');
+  assert.equal(await openAs(boss, 'WWW.shop.example.com:443', { error: 'forbidden' }), 'redirect /admin/shop?error=forbidden');
+  // No site's domain, or no request: the first site, as before.
+  assert.equal(await openAs(boss, 'localhost:3100'), 'redirect /admin/default');
+  assert.equal(await openAs(boss, undefined), 'redirect /admin/default');
+  // Two sites, neither the default: the domain decides, not the alphabet.
+  const both = await addUser(db, 'editor', shopId);
+  await db.query('insert into public.cera_members (site_id, user_id, role) values ($1, $2, $3)', [blogId, both, 'editor']);
+  assert.equal(await openAs(both, 'shop.example.com'), 'redirect /admin/shop');
+  assert.equal(await openAs(both, 'blog.example.com'), 'redirect /admin/blog');
+  // No role on the domain's site: a site they can open.
+  assert.equal(await openAs(await addUser(db, 'editor', blogId), 'shop.example.com'), 'redirect /admin/blog');
+});
+
 test('a site that is in code but not in the database yet sends its admin to the Network screen', async () => {
   const db = await createTestDb();
   const who = { id: await addNetworkAdmin(db) };
@@ -386,12 +426,12 @@ test('the sidebar lists the sites a person can open, and network admins get the 
     const own = cera.site(key);
     const staff = await own.requireStaff();
     const shell = (await (own.screens.Shell as unknown as (props: object) => Promise<ReactElement<{ children: ReactElement[] }>>)({ staff, children: null })) as ReactElement<{ children: ReactElement[] }>;
-    const sidebar = shell.props.children[0] as ReactElement<{ site?: SidebarSite; userLinks: Array<{ label: string; href: string }>; homeHref: string }>;
-    return { site: sidebar.props.site, view: sidebar.props.userLinks.find((link) => link.label === 'View site')?.href, home: sidebar.props.homeHref };
+    const sidebar = shell.props.children[0] as ReactElement<{ site?: SidebarSite; userLinks: Array<{ label: string; href: string }>}>;
+    return { site: sidebar.props.site, view: sidebar.props.userLinks.find((link) => link.label === 'View site')?.href };
   }
 
   // Only the shop: they have no role on the default site.
-  assert.deepEqual(await frame('shop'), { site: { name: 'Shop', sites: [{ name: 'Shop', href: '/admin/shop', current: true }] }, view: '/shop', home: '/admin/shop' });
+  assert.deepEqual(await frame('shop'), { site: { name: 'Shop', sites: [{ name: 'Shop', href: '/admin/shop', current: true }] }, view: '/shop' });
   await db.query(`insert into public.cera_members (site_id, user_id, role) select id, $1, 'viewer' from public.cera_sites where is_default`, [editor]);
   assert.deepEqual((await frame('shop')).site?.sites, [
     { name: 'Default site', href: '/admin/default' },

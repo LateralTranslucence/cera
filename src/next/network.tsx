@@ -12,7 +12,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AdminScreenProps } from '../admin/AdminClient.tsx';
 import type { NetworkSite } from '../admin/NetworkManager.tsx';
 import type { CeraRole } from '../roles.ts';
-import type { SiteInfo } from '../sites.ts';
+import { hostName, type SiteInfo } from '../sites.ts';
 import { addSite, deleteSite, isNetworkAdmin, listNetworkAdmins, listSites, saveSite, setNetworkAdmin, setSiteDomains, type NetworkResult } from '../supabase/index.ts';
 import type { ShellProps } from './admin-screens.tsx';
 import type { Staff } from './auth.ts';
@@ -29,6 +29,8 @@ export interface NetworkAdminOptions {
   serviceClient: () => SupabaseClient;
   /** The sites as the database has them (cached). */
   siteList: () => Promise<SiteInfo[]>;
+  /** The host the admin is open at, or undefined outside a request. */
+  host: () => Promise<string | undefined>;
   /** The admin's address, e.g. `/admin`. */
   adminRoot: string;
   apiPath: string;
@@ -54,8 +56,9 @@ export function createNetworkAdmin(options: NetworkAdminOptions) {
   }
 
   /**
-   * `/admin`: the first site this person has a role on (the default site
-   * first), or signing in. `query` is kept, so a refusal still shows.
+   * `/admin`: on a site's own domain, that site; on any other address, or
+   * when they have no role there, the first site this person has a role on
+   * (the default site first). Signed out: signing in, which comes back here. `query` is kept, so a refusal still shows.
    */
   async function Home({ query }: { query: Record<string, string | undefined> }): Promise<never> {
     const client = await options.userClient();
@@ -69,9 +72,11 @@ export function createNetworkAdmin(options: NetworkAdminOptions) {
       mine = sites.filter((site) => ids.has(site.id));
     }
     if (mine.length === 0) redirect(`${adminRoot}/login?error=no-role`);
+    const host = hostName(await options.host());
+    const opened = mine.find((site) => site.domains.includes(host)) ?? mine[0]!;
     // "No role" was about another site; this one they have.
     const kept = new URLSearchParams(Object.entries(query).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[1] !== 'no-role')).toString();
-    redirect(`${adminRoot}/${mine[0]!.key}${kept ? `?${kept}` : ''}`);
+    redirect(`${adminRoot}/${opened.key}${kept ? `?${kept}` : ''}`);
   }
 
   /** The Network screen: every site (in the database, in code, or both) and the network admins. */

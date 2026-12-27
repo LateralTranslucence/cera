@@ -231,7 +231,7 @@ export function wireSite(source: string, key: string): Wired {
     next = next.replace(list[0], `${list[1]}${list[2]}  ${define}\n${list[2]}],`);
   } else {
     // One site: what was handed over piece by piece becomes the first entry in the list.
-    const single = /createCera\(\{\n((?:[ \t]*\/\/[^\n]*\n)*)([ \t]*)contentTypes:\s*(\w+)\.contentTypes,\n[ \t]*views:\s*\3\.views,\n/.exec(next);
+    const single = /createCera\(\{\n((?:[ \t]*\/\/[^\n]*\n)*)([ \t]*)contentTypes:\s*(\w+)\.contentTypes,\n[ \t]*views:\s*\3\.views,\n(?:[ \t]*settings:\s*\3\.settings,\n)?/.exec(next);
     if (!single) return byHand;
     const [whole, , indent = '', first = 'defaultSite'] = single;
     next = next.replace(whole, `createCera({\n${indent}${SITES_COMMENT}\n${indent}sites: [\n${indent}  ${first},\n${indent}  ${define}\n${indent}],\n`);

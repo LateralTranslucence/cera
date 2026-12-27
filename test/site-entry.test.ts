@@ -47,7 +47,7 @@ const notFound = (error: unknown) => /^NEXT_HTTP_ERROR_FALLBACK;404$/.test((erro
 
 test('createSite: one site’s pages, with no admin and no Client', async () => {
   const site = createSite({ contentTypes }, { publicClient: unused, serviceClient: unused });
-  assert.deepEqual(Object.keys(site).sort(), ['PreviewBanner', 'SitePage', 'href', 'loadContext', 'loadMenu', 'loadPage', 'siteList', 'siteMetadata', 'staticParams', 'views']);
+  assert.deepEqual(Object.keys(site).sort(), ['PreviewBanner', 'SitePage', 'href', 'loadContext', 'loadMenu', 'loadPage', 'loadSettings', 'siteList', 'siteMetadata', 'staticParams', 'views']);
   assert.equal(site.views.viewFor('landing_page'), LandingPageView);
   assert.equal(await site.href('/about'), '/about');
   assert.deepEqual(await site.staticParams(), []);

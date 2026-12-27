@@ -76,6 +76,7 @@ npm run add-site -- shop
 That writes the site's folder, `sites/shop/` (with the one-line route files Next needs in `app/sites/shop/`), lists it in `cera/server.tsx` (`createCera`'s `sites`, with its admin's browser side), and adds its row to the local database. The site is at `/shop` and its admin at `/admin/shop`; the first site's admin moves to `/admin/default`. `--domain shop.example.com` gives it a domain, `--prefix` another path, `--no-prefix` none.
 
 - **Addresses:** a site is reached by its domain when it has one, otherwise under its path prefix on the first site's address. On localhost and preview deployments every site answers to its prefix or key.
+- **The admin:** one admin serves every site, on every domain. `/admin` on a site's own domain opens that site (if you have a role on it); anywhere else, the first site you have a role on. The sidebar switches between your sites.
 - **People:** a role is per site. A network admin is an admin of every site, and sets sites' names, prefixes and domains at `/admin/network`.
 - **Going live:** deploy, then `npm run go-live` adds the sites' domains to the Vercel project. Point each domain's DNS at Vercel.
 - **Deleting a site:** on `/admin/network`, "Delete site…" removes a site with all its pages, media, submissions and roles, after you type its key. There is no undo. Its folder in `sites/`, its route files in `app/sites/` and its lines in `cera/server.tsx` stay until you remove them and deploy.
@@ -208,6 +209,46 @@ A site that lists Cera's `landingPage` as it is gets landing pages with no panel
 4. **Check:** `next build`, then `grep -lE 'AccordionClient|GalleryClient|TabsClient|FormClient|SearchClient' .next/server/app/'(site)'/'[[...path]]'/page_client-reference-manifest.js .next/server/app/sites/*/'[base]'/'[[...path]]'/page_client-reference-manifest.js` lists only the routes of sites that use those panels.
 
 Nothing in the database changes.
+
+## A site's settings
+
+What a site has one of (its name, footer line, business details, the address its emails come from) goes in its settings, like Options in WordPress, not in a content type. Each site defines its own:
+
+```ts
+// sites/shop/settings.ts
+import { defineSettings, field } from '@lateraltranslucence/cera';
+
+export const shopSettings = defineSettings({
+  groups: {
+    footer: { copyright: field.text(), instagram: field.url() },
+    contactForm: { from: field.email({ label: 'Sends from' }) },
+  },
+  // role: 'admin', // who may see and change them; default: editors and admins
+});
+```
+
+1. **`site.tsx`:** `defineSite({ key: 'shop', contentTypes, settings: shopSettings })`. With one site, `cera/server.tsx` hands them on: `settings: defaultSite.settings`.
+2. **`admin-client.tsx`:** `<AdminClient {...props} siteSettings={shopSettings} … />` (the browser needs the definition too).
+3. **Read them** on the server, in a layout, view or form handler: `const { footer } = await shop.loadSettings(shopSettings);`. The values are typed, with defaults filled in, also before anyone has saved.
+
+The admin's Settings screen shows each group as a section. Saving changes the live site at once: settings have no draft, history, scheduling or approval. Approval rules are a second tab there, for admins. Visitors can't read settings from the database, only what your pages show of them.
+
+### Moving a "site details" content type to settings
+
+For an install that kept these in a content type with a single entry. Update Cera and apply its new migration (`…_cera_site_settings.sql`) first.
+
+1. **Define the settings** with the type's boxes as `groups`, and add them in the three places above.
+2. **Copy the values,** in the database's SQL editor. This takes each site's published entry, here of a type named `site_details` with the address `site`, and leaves settings that were already saved alone:
+
+   ```sql
+   insert into public.cera_settings (site_id, key, value)
+   select r.site_id, 'site', r.boxes || coalesce(r.private_boxes, '{}'::jsonb)
+   from public.cera_page_revisions r
+   where r.is_published and r.content_type = 'site_details' and r.slug = 'site'
+   on conflict (site_id, key) do nothing;
+   ```
+
+3. **Read `loadSettings`** where the site read the entry, and take the type out of the site's content types. Its old rows stay in the database, unused, until you delete them.
 
 ## Releasing
 

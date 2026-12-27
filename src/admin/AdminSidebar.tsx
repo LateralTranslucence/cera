@@ -1,6 +1,6 @@
 'use client';
 /**
- * The admin's sidebar: the Cera lockup, sections of navigation, and the
+ * The admin's sidebar: the Cera lockup (a link to the documentation), sections of navigation, and the
  * signed-in person at the bottom with a menu for their account and signing
  * out. Sites pass the sections, so the sidebar only lists what exists.
  *
@@ -50,7 +50,6 @@ export interface SidebarSite {
 }
 
 export interface AdminSidebarProps {
-  homeHref: string;
   /** Shows the site's name under the lockup, with a menu of the person's other sites. */
   site?: SidebarSite;
   sections: NavSection[];
@@ -84,7 +83,7 @@ const RAIL_QUERY = '(max-width: 900px)';
 // useLayoutEffect warns during server rendering; there's nothing to measure there anyway.
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
-export function AdminSidebar({ homeHref, site, sections, user, userLinks = [], signOut }: AdminSidebarProps) {
+export function AdminSidebar({ site, sections, user, userLinks = [], signOut }: AdminSidebarProps) {
   const sidebarRef = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -146,7 +145,7 @@ export function AdminSidebar({ homeHref, site, sections, user, userLinks = [], s
 
   return (
     <nav ref={sidebarRef} className={`cera-sidebar${compact ? ' is-compact' : ''}${menuOpen ? ' is-open' : ''}`} aria-label="Main">
-      <CeraLockup href={homeHref} />
+      <CeraLockup />
       <button
         ref={menuButtonRef}
         type="button"
@@ -158,6 +157,9 @@ export function AdminSidebar({ homeHref, site, sections, user, userLinks = [], s
         onClick={() => setMenuOpen(!menuOpen)}
       >
         <Icon name={menuOpen ? 'close' : 'menu'} />
+        <span className="cera-nav__tip" aria-hidden="true">
+          Menu
+        </span>
       </button>
       <div ref={bodyRef} id={bodyId} className="cera-sidebar__body">
         {site && <SiteSwitch site={site} />}

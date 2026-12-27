@@ -316,7 +316,7 @@ function MediaDetails({
         <ul className="cera-media-details__uses">
           {usage.map((use) => (
             <li key={use.id}>
-              <a href={pageHref(use)}>{use.title || 'Untitled'}</a> <span className="cera-note">{use.slug === 'home' ? '/' : `/${use.slug}`}</span>{' '}
+              <a href={pageHref(use)}>{use.title || 'Untitled'}</a> {use.contentType !== 'cera_settings' && <span className="cera-note">{use.slug === 'home' ? '/' : `/${use.slug}`}</span>}{' '}
               {use.live && <span className="cera-badge cera-badge--live">{use.draft ? 'Live' : 'Live only'}</span>}{' '}
               {use.draft && !use.live && <span className="cera-badge">Draft</span>}
             </li>

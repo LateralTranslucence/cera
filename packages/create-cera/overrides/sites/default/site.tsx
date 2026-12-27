@@ -9,10 +9,12 @@ import 'server-only';
 import { defineSite } from '@lateraltranslucence/cera/next/site';
 import { publicSite } from '@/cera/public.tsx';
 import { contentTypes } from './content-types/index.ts';
+import { siteSettings } from './settings.ts';
 
 export const defaultSite = defineSite({
   key: 'default',
   contentTypes,
+  settings: siteSettings,
   // Your own types' views, by type name, e.g. { case_study: CaseStudyView } (from ./components/).
   views: {},
 });
