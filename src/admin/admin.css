@@ -429,7 +429,9 @@ html:has(.cera-admin[data-theme='dark']) { background: #1C1A16; color-scheme: da
 .cera-admin a.cera-back { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 10px 0 4px; border-radius: var(--radius-md); color: var(--ink); text-decoration: none; font-size: 14px; }
 .cera-back .cera-icon { color: var(--ink-muted); }
 .cera-back:hover { background: var(--surface-sunken); }
-.cera-topbar__title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; }
+.cera-topbar__title { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.cera-topbar__heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; }
+.cera-topbar__address { max-width: min(480px, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: var(--ink-muted); }
 .cera-topbar__title h1 { font: 600 26px/30px var(--font-display); font-variation-settings: var(--display-settings); letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .cera-state { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; color: var(--ink-muted); }
 .cera-state__dot { width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--success); }

@@ -317,6 +317,11 @@ function createOne<const Types extends readonly AnyContentType[]>(options: CeraO
     if (own) return own;
     if (process.env.CERA_SITE_URL) return process.env.CERA_SITE_URL;
     if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+    return (await requestOrigin()) ?? 'http://localhost:3000';
+  }
+
+  /** The address the admin is open at (`https://example.com`), or undefined outside a request. */
+  async function requestOrigin(): Promise<string | undefined> {
     try {
       const request = await headers();
       const host = request.get('x-forwarded-host') ?? request.get('host');
@@ -324,7 +329,7 @@ function createOne<const Types extends readonly AnyContentType[]>(options: CeraO
     } catch {
       // Outside a request: no address to go by.
     }
-    return 'http://localhost:3000';
+    return undefined;
   }
 
   const mail = options.mail;
@@ -374,6 +379,16 @@ function createOne<const Types extends readonly AnyContentType[]>(options: CeraO
     };
   }
 
+  /**
+   * What the full addresses of the site's pages start with, for the editor's
+   * link to the live page: the same place as the sidebar's View site.
+   */
+  async function publicAddress(): Promise<string> {
+    const origin = await requestOrigin();
+    const home = network ? siteAddress(await network.sites(), await siteInfo(), await requestHost()) : '/';
+    return (home.startsWith('/') ? `${origin ?? ''}${home}` : home).replace(/\/$/, '');
+  }
+
   /** Cera's own sidebar entries, before the site's. */
   async function builtInItems(staff: Staff): Promise<AdminItem[]> {
     return [
@@ -396,7 +411,7 @@ function createOne<const Types extends readonly AnyContentType[]>(options: CeraO
   const screens = createAdminScreens({
     contentTypes,
     requireStaff,
-    Editor: (props) => <Client screen="editor" icons={Boolean(icons)} {...places} {...props} />,
+    Editor: async (props) => <Client screen="editor" icons={Boolean(icons)} siteUrl={await publicAddress()} {...places} {...props} />,
     signOut: `${apiPath}/sign-out`,
     items: async (staff) => [...(await builtInItems(staff)), ...((await options.items?.(staff)) ?? [])],
     sections: options.sections,

@@ -55,6 +55,8 @@ export interface AdminEditorProps {
   page: StoredPage;
   version: number;
   published: boolean;
+  /** The slug it's live at, which the working copy may have changed. */
+  liveSlug?: string;
   unpublishedChanges?: boolean;
   updatedAt?: string;
   schedule?: PageSchedule;
@@ -294,6 +296,7 @@ export function createAdminScreens(options: AdminScreensOptions) {
           page={editable.page}
           version={editable.version}
           published={editable.published}
+          liveSlug={editable.liveSlug}
           unpublishedChanges={editable.unpublishedChanges}
           updatedAt={editable.updatedAt}
           schedule={editable.schedule}

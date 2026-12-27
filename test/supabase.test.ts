@@ -72,6 +72,7 @@ test('editing round trip: unknown panels and keys survive, the live page waits f
 
   const reloaded = await getPageForEditing(staff, landingPage, draft.id);
   assert.equal(reloaded!.page.title, 'Services (new)');
+  assert.equal(reloaded!.liveSlug, 'services');
   assert.deepEqual(reloaded!.page.panels.find((panel) => panel.id === 'p_new')?.data, { slides: ['a'] });
   assert.equal(reloaded!.page.panels[0]!.data.legacy, 'keep me');
 
