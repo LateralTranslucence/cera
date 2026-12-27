@@ -1,6 +1,6 @@
 # Cera (sketch)
 
-The typed core of a panel-based CMS for Next.js and Supabase, successor to the Developers Only WordPress theme.
+The typed core of a panel-based CMS for Next.js and Supabase.
 
 ```ts
 const blocks = definePanel({
