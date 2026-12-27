@@ -275,6 +275,8 @@ export interface EditablePage {
   published: boolean;
   /** The version that's live. */
   liveVersion?: number;
+  /** The slug it's live at, which the working copy may have changed. */
+  liveSlug?: string;
   /** Published, and the working copy differs from what's live. */
   unpublishedChanges: boolean;
   /** When the working copy was last saved. */
@@ -321,6 +323,7 @@ export async function getPageForEditing(client: SupabaseClient, contentType: Any
     version: row.version,
     published: liveRow !== null,
     liveVersion: liveRow?.page_version,
+    ...(liveRow && { liveSlug: liveRow.slug }),
     unpublishedChanges: liveRow !== null && content(liveRow) !== content(row),
     updatedAt: row.updated_at,
     ...(schedule && { schedule: { at: schedule.scheduled_for, version: schedule.page_version } }),

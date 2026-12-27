@@ -51,6 +51,8 @@ export interface PageEditorProps {
   /** 0 for a page that hasn't been saved yet. */
   version: number;
   published: boolean;
+  /** The slug it's live at, which the working copy may have changed. */
+  liveSlug?: string;
   /** Published, and the saved working copy differs from what's live. */
   unpublishedChanges?: boolean;
   /** When the working copy was last saved. */
@@ -69,6 +71,8 @@ export interface PageEditorProps {
    * version (History's Preview links, opened in a new tab).
    */
   previewHref?: (slug: string, version?: { pageId: string; version: number }) => string;
+  /** The page's address on the live site, shown under the title: a link once it's published. Without it, no address is shown. */
+  publicHref?: (slug: string) => string;
   /** The back link in the top bar. */
   backHref?: string;
   /** Its text. Default "Pages". */
@@ -160,6 +164,7 @@ export function PageEditor({
   page: initialPage,
   version: initialVersion,
   published: initialPublished,
+  liveSlug: initialLiveSlug,
   unpublishedChanges: initialUnpublished = false,
   updatedAt,
   schedule: initialSchedule,
@@ -168,6 +173,7 @@ export function PageEditor({
   onCancelSchedule,
   onSaved,
   previewHref,
+  publicHref,
   backHref,
   backLabel = 'Pages',
   contentTypes,
@@ -203,6 +209,9 @@ export function PageEditor({
   const [page, setPage] = useState(() => upgradeForEditing(contentType, initialPage));
   const [version, setVersion] = useState(initialVersion);
   const [published, setPublished] = useState(initialPublished);
+  const [liveSlug, setLiveSlug] = useState(initialLiveSlug);
+  // An approval can publish an older version: its slug arrives with the refreshed page.
+  useEffect(() => setLiveSlug(initialLiveSlug), [initialLiveSlug]);
   const [unpublished, setUnpublished] = useState(initialUnpublished);
   const [schedule, setSchedule] = useState(initialSchedule);
   const [approval, setApproval] = useState(initialApproval);
@@ -286,6 +295,7 @@ export function PageEditor({
           setSavedAt(new Date().toISOString());
           if (mode === 'publish') {
             setPublished(true);
+            setLiveSlug(result.page.slug);
             setUnpublished(false);
             setSchedule(undefined);
           } else {
@@ -593,6 +603,9 @@ export function PageEditor({
   };
 
   const previewUrl = previewHref && version > 0 ? previewHref(page.slug) : undefined;
+  // Where the page is live, whatever slug is being typed; before it's published, where it will be (nothing's there to open yet).
+  const live = published && liveSlug !== undefined;
+  const address = publicHref && (live ? publicHref(liveSlug) : page.slug && publicHref(page.slug));
   // The same content is already waiting: nothing new to submit.
   const waiting = approval?.status === 'pending' && approval.version === version && !dirty;
   const canSubmit = rights.submit && !waiting && !(published && !changes);
@@ -617,8 +630,20 @@ export function PageEditor({
           </a>
         )}
         <div className="cera-topbar__title">
-          <h1>{page.title || `Untitled ${noun}`}</h1>
-          <StateLine noun={noun} version={version} published={published} publishable={publishable} changes={changes} schedule={schedule} approval={approval} onCancelSchedule={!readOnly && rights.unpublish && onCancelSchedule ? cancelSchedule : undefined} />
+          <div className="cera-topbar__heading">
+            <h1>{page.title || `Untitled ${noun}`}</h1>
+            <StateLine noun={noun} version={version} published={published} publishable={publishable} changes={changes} schedule={schedule} approval={approval} onCancelSchedule={!readOnly && rights.unpublish && onCancelSchedule ? cancelSchedule : undefined} />
+          </div>
+          {address &&
+            (live ? (
+              <a className="cera-topbar__address" href={address} target="_blank" rel="noreferrer" title={address}>
+                {address}
+              </a>
+            ) : (
+              <span className="cera-topbar__address" title={`The ${noun}’s address once it’s published`}>
+                {address}
+              </span>
+            ))}
         </div>
         <div className="cera-topbar__actions">
           {!readOnly && (

@@ -22,6 +22,7 @@ import type { ApprovalSettings } from '../approvals.ts';
 import type { AdminActions } from '../next/admin-actions.ts';
 import type { AdminEditorProps } from '../next/admin-screens.tsx';
 import type { CeraRole, CeraUser } from '../roles.ts';
+import { withBase } from '../sites.ts';
 import type { Submission } from '../supabase/forms.ts';
 import { ApprovalSettingsForm, type ApprovalType } from './ApprovalSettingsForm.tsx';
 import type { CustomControls } from './fields.tsx';
@@ -50,7 +51,7 @@ interface Places {
 /** What the server renders: one screen and its data. */
 export type AdminScreenProps = Places &
   (
-    | ({ screen: 'editor'; icons: boolean } & AdminEditorProps)
+    | ({ screen: 'editor'; icons: boolean; /** What the site's full addresses start with: `https://example.com`. */ siteUrl?: string } & AdminEditorProps)
     | { screen: 'login'; notice?: string }
     | { screen: 'password' }
     | { screen: 'users'; users: CeraUser[]; currentUserId: string }
@@ -141,6 +142,7 @@ function Editor(props: Extract<ClientProps, { screen: 'editor' }>) {
       page={page}
       version={version}
       published={props.published}
+      liveSlug={props.liveSlug}
       unpublishedChanges={props.unpublishedChanges}
       updatedAt={props.updatedAt}
       schedule={props.schedule}
@@ -185,6 +187,7 @@ function Editor(props: Extract<ClientProps, { screen: 'editor' }>) {
       onDeleted={() => router.replace(`${list}?deleted=${encodeURIComponent(page.title || `Untitled ${adminNounOf(contentType)}`)}`)}
       backHref={list}
       backLabel={adminTitleOf(contentType)}
+      {...(contentType.route && { publicHref: (slug: string) => withBase(props.siteUrl, pageUrl(contentType, { ...page, slug } as PageOf<typeof contentType>)) })}
       {...(previewPath(page.slug) !== undefined && {
         previewHref: (slug: string, saved?: { pageId: string; version: number }) =>
           `${apiPath}/preview?path=${encodeURIComponent(previewPath(slug)!)}${saved ? `&page=${saved.pageId}&version=${saved.version}` : ''}`,
